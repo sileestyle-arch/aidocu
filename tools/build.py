@@ -1,21 +1,27 @@
 """단일 HTML 만들기: python3 tools/build.py
-먼저 `npm pack @rhwp/core@0.9.3` 을 받아 풀고, 그 package 폴더를 RHWP_PKG 로 지정한다."""
-import base64, gzip, hashlib, html, os, re, sys
+준비물은 README의 "직접 만들기"를 따른다.
+RHWP_PKG: @rhwp/core 0.9.3, XZ_PKG: xz-decompress 0.2.3 의 package 폴더, WASM_OPT: binaryen의 wasm-opt"""
+import base64, hashlib, html, lzma, os, re, tempfile
+from slim import slim_js, slim_wasm
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PKG = os.environ.get('RHWP_PKG', os.path.join(ROOT, 'node_modules/@rhwp/core'))
 read = lambda *p: open(os.path.join(*p), encoding='utf8', errors='replace').read()
 
 # rhwp: ES 모듈을 일반 스크립트로 감싸 file:// 에서도 열리게 한다
-js = re.sub(r'^export (class|function|const|async)', r'\1', read(PKG, 'rhwp.js'), flags=re.M)
+js = slim_js(read(PKG, 'rhwp.js'))
+key = hashlib.sha256(open(os.path.join(PKG, 'rhwp_bg.wasm'), 'rb').read() + js.encode()).hexdigest()[:16]
+cache = os.path.join(tempfile.gettempdir(), f'rhwp-slim-{key}.xz')  # 줄이는 데 1분쯤 걸려 결과를 남겨 둔다
+if not os.path.exists(cache):
+    w = slim_wasm(open(os.path.join(PKG, 'rhwp_bg.wasm'), 'rb').read(), js)
+    open(cache, 'wb').write(lzma.compress(w, check=lzma.CHECK_CRC32, preset=9 | lzma.PRESET_EXTREME))
+wasm = base64.b64encode(open(cache, 'rb').read()).decode()
+js = re.sub(r'^export (class|function|const|async)', r'\1', js, flags=re.M)
 js = re.sub(r'^export \{[^}]*\};?', '', js, flags=re.M).replace('import.meta.url', 'location.href')
 js = ('const RHWP=(()=>{' + js + '\nreturn {HwpDocument,init:__wbg_init}})();').replace('</script', '<\\/script')
-wasm = base64.b64encode(gzip.compress(open(os.path.join(PKG, 'rhwp_bg.wasm'), 'rb').read(), 9, mtime=0)).decode()
 
-# hunspell-wasm: 단어 점검 엔진 (사전은 ko-dict.js 로 따로 둔다)
-HUN = os.environ.get('HUNSPELL_PKG', os.path.join(ROOT, 'node_modules/hunspell-wasm'))
-hjs = read(HUN, 'wasm/hunspell.js').replace('export default Hunspell;', '').replace('import.meta.url', 'location.href')
-hjs = 'const HUNSPELL=(()=>{' + hjs + '\nreturn Hunspell})();'
-hwasm = base64.b64encode(gzip.compress(open(os.path.join(HUN, 'wasm/hunspell.wasm'), 'rb').read(), 9, mtime=0)).decode()
+# 압축 풀기: 브라우저에 없는 xz 형식을 읽는다
+xz = read(os.environ.get('XZ_PKG', os.path.join(ROOT, 'node_modules/xz-decompress')), 'dist/package/xz-decompress.min.js')
+js += '\n' + xz.replace('</script', '<\\/script')
 
 # 오픈소스 고지 모으기
 seen, lic = set(), read(PKG, 'LICENSE') + '\n\n' + read(PKG, 'notices/THIRD_PARTY_LICENSES.md')
@@ -27,23 +33,14 @@ for d, _, fs in sorted(os.walk(os.path.join(PKG, 'notices'))):
         if h not in seen:
             seen.add(h); lic += f'\n\n===== {os.path.relpath(os.path.join(d, f), PKG)} =====\n{t}'
 
-for f in ('python-hwpx-LICENSE.txt', 'python-hwpx-NOTICE.txt', 'kordoc-LICENSE.txt', 'hunspell-wasm-MPL-1.1.txt'):
+for f in ('python-hwpx-LICENSE.txt', 'python-hwpx-NOTICE.txt', 'kordoc-LICENSE.txt', 'xz-decompress-NOTICE.txt'):
     lic += f'\n\n===== {f} =====\n' + read(ROOT, 'licenses', f)
-
-# python3 tools/build.py --with-dict <저장할 파일>: 사전까지 넣은 한 파일을 만든다 (GPL 3.0 사전이 들어가므로 배포할 때 주의)
-one = sys.argv[2] if sys.argv[1:2] == ['--with-dict'] else None
-dic = read(ROOT, 'ko-dict.js') if one else ''
-assert '</script' not in dic
-dlic = ('는 별개의 저작물로 이 파일에 함께 담았으며, 출처는 https://github.com/spellcheck-ko/hunspell-dict-ko 입니다. 이 파일을 기관 밖에 배포할 때는 GPL 3.0 조건을 확인하세요. 라이선스 전문은 아래에 있습니다.' if one
-        else '는 이 프로그램에 들어 있지 않으며 별도 파일 ko-dict.js로 제공합니다.')
-if one:
-    lic += '\n\n===== hunspell-dict-ko 0.7.94 =====\n' + dic[2:dic.index('*/')]
 
 out = read(ROOT, 'src/index.tpl.html')
 for k, v in {'@@LIC': html.escape(lic), '@@WASM': wasm,
              '@@SMP': base64.b64encode(open(os.path.join(ROOT, 'src/sample.hwpx'), 'rb').read()).decode(),
-             '@@RHWP': js, '@@CORE': read(ROOT, 'src/core.js'), '@@CHECK': read(ROOT, 'src/check.js'), '@@FIT': read(ROOT, 'src/fit.js'), '@@DICT': f'<script>{dic}</script>' if one else '', '@@DLIC': dlic, '@@HUN': hjs, '@@HWASM': hwasm, '@@WORDS': read(ROOT, 'src/words.js'), '@@UI': read(ROOT, 'src/ui.js')}.items():
+             '@@RHWP': js, '@@CORE': read(ROOT, 'src/core.js'), '@@CHECK': read(ROOT, 'src/check.js'), '@@FIT': read(ROOT, 'src/fit.js'), '@@WORDS': read(ROOT, 'src/words.js'), '@@UI': read(ROOT, 'src/ui.js')}.items():
     assert out.count(k) == 1, k
     out = out.replace(k, v)
-open(one or os.path.join(ROOT, 'AI시대_행정문서_변환기.html'), 'w', encoding='utf8').write(out)
+open(os.path.join(ROOT, 'AI시대_행정문서_변환기.html'), 'w', encoding='utf8').write(out)
 print(round(len(out) / 1e6, 1), 'MB')

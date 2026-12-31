@@ -11,11 +11,11 @@
 
 문서는 PC 안에서만 처리하며 외부로 보내지 않습니다.
 
-### 문구 점검
+### 바뀐 내용 요약과 날짜·표기 점검
 
-[문구 점검]은 맞춤법, 외래어, 날짜와 요일, 시간, 금액, 쉬운 말을 살핍니다. 오타와 요일 오류는 글자 위에 노란 꼬리표로, 단순 의심은 작은 물음표로 띄웁니다. 표시는 화면에만 보이고 저장되지 않습니다. 저절로 고치지 않습니다. 기관명이나 사업명처럼 사전에 없는 말은 예외 단어로 등록할 수 있습니다.
+파일을 열면 무엇을 바꿨는지(글꼴, 자간, 줄 맞춤, 쪽 수)를 짧은 모션으로 보여 줍니다. 저절로 닫히며, [자동 적용된 서식]에서 다시 볼 수 있습니다.
 
-단어 점검에는 사전 파일 `ko-dict.js`가 필요합니다. HTML 파일과 같은 폴더에 두면 자동으로 읽습니다. 없으면 표기 규칙만 점검합니다. 사전까지 넣은 한 파일이 필요하면 `python3 tools/build.py --with-dict <저장할 파일>`로 만들 수 있습니다. 문맥에 따른 잘못이나 띄어쓰기는 찾지 못할 수 있습니다.
+[날짜·표기 점검]은 규칙으로 분명히 가릴 수 있는 것만 찾습니다. 날짜와 맞지 않는 요일, 없는 날짜, 시간과 금액 표기, 자주 틀리는 말(몇일, 컨텐츠 등)입니다. 일반 오타는 찾지 않습니다. 틀린 곳은 글자 위에 노란 꼬리표로 띄웁니다. 표시는 화면에만 보이고 저장되지 않습니다. 저절로 고치지 않습니다.
 
 ## 바꾸는 것
 
@@ -41,18 +41,16 @@
 
 ```bash
 npm pack @rhwp/core@0.9.3
-mkdir -p pkg/rhwp pkg/hunspell && tar xzf rhwp-core-0.9.3.tgz -C pkg/rhwp
-npm pack hunspell-wasm@0.3.0 && tar xzf hunspell-wasm-0.3.0.tgz -C pkg/hunspell
-RHWP_PKG=$PWD/pkg/rhwp/package HUNSPELL_PKG=$PWD/pkg/hunspell/package python3 tools/build.py
-python3 tools/build_dict.py ko-aff-dic-0.7.94   # 사전 파일을 다시 만들 때
+mkdir -p pkg/rhwp && tar xzf rhwp-core-0.9.3.tgz -C pkg/rhwp
+npm pack xz-decompress@0.2.3 && mkdir -p pkg/xz && tar xzf xz-decompress-0.2.3.tgz -C pkg/xz
+# wasm-opt는 binaryen(https://github.com/WebAssembly/binaryen/releases) version_124를 사용
+RHWP_PKG=$PWD/pkg/rhwp/package XZ_PKG=$PWD/pkg/xz/package WASM_OPT=<wasm-opt 경로> python3 tools/build.py
 ```
 
-`src/core.js`는 변환과 검증, `src/check.js`는 저장 전 점검과 표 행·열 편집, `src/fit.js`는 줄 끝 단어와 쪽 맞추기, 글꼴 정보, `src/words.js`는 문구 점검, `src/ui.js`는 화면, `src/index.tpl.html`은 틀입니다.
+`src/core.js`는 변환과 검증, `src/check.js`는 저장 전 점검과 표 행·열 편집, `src/fit.js`는 줄 끝 단어와 쪽 맞추기, 글꼴 정보, `src/words.js`는 날짜·표기 점검, `src/ui.js`는 화면, `src/index.tpl.html`은 틀입니다. `tools/slim.py`는 rhwp 엔진에서 쓰지 않는 기능을 덜어냅니다.
 
 ## 오픈소스
 
-문서 쪽 보기에 [rhwp](https://github.com/edwardkim/rhwp)(MIT, Copyright (c) 2025-2026 Edward Kim)를 사용합니다. 저장 전 점검과 표 행·열 편집은 [python-hwpx](https://github.com/airmang/python-hwpx)(Apache-2.0, Copyright 2025-2026 airmang)의 규칙을 참고해 다시 작성했습니다. 문구 점검의 표기 규칙은 [kordoc](https://github.com/chrisryugj/kordoc)(MIT, Copyright (c) 2026 chrisryugj)에서 골라 옮겼고, 단어 점검은 [hunspell-wasm](https://github.com/rotemdan/hunspell-wasm)(MPL 1.1)을 고치지 않고 사용합니다. 전체 고지는 프로그램의 [오픈소스 고지]에 있습니다. 이 프로그램은 한글과컴퓨터와 관련이 없으며, 한글, HWP, HWPX는 한글과컴퓨터의 상표입니다. 
-
-`ko-dict.js`는 [hunspell-dict-ko 0.7.94](https://github.com/spellcheck-ko/hunspell-dict-ko)를 압축해 담은 별도 저작물이며 GPL 3.0에 따라 배포합니다. 라이선스 전문은 그 파일 안에 있습니다.
+문서 쪽 보기에 [rhwp](https://github.com/edwardkim/rhwp)(MIT, Copyright (c) 2025-2026 Edward Kim)를 사용합니다. 저장 전 점검과 표 행·열 편집은 [python-hwpx](https://github.com/airmang/python-hwpx)(Apache-2.0, Copyright 2025-2026 airmang)의 규칙을 참고해 다시 작성했습니다. 날짜·표기 점검의 규칙 일부는 [kordoc](https://github.com/chrisryugj/kordoc)(MIT, Copyright (c) 2026 chrisryugj)에서 골라 옮겼습니다. 압축을 푸는 데 [xz-decompress](https://github.com/httptoolkit/xz-decompress)(MIT)를 사용합니다. 전체 고지는 프로그램의 [오픈소스 고지]에 있습니다. 이 프로그램은 한글과컴퓨터와 관련이 없으며, 한글, HWP, HWPX는 한글과컴퓨터의 상표입니다.
 
 `src/sample.hwpx`의 내용은 모두 가상입니다.

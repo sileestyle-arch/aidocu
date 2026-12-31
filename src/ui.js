@@ -32,14 +32,14 @@ const MOTION={
   cap:'<div class="m-cap"><p>&lt; 지정 개요 &gt;</p><div>대상 | 12개 우체국</div><div>절차 | 추천 후 지정</div></div>',
   table:'<div class="m-gt"><div><b>수요조사</b><span><i></i><em>’27.1월 ~ 2월</em></span></div><div><b>화면 설계</b><span><i class="r"></i><em>’27.2월 ~ 3월</em></span></div></div>',
   pic:'<div class="m-pic"><div class="chart"><i style="height:14px"></i><i style="height:22px"></i><i style="height:32px"></i></div><p>(그림 설명) 이용자가 해마다 늘어난 막대그래프</p></div>',
-  words:'<div class="m-wd">추진 계<s>횎</s><b>획</b>을 보고드림</div>',
+  words:'<div class="m-wd">’26.12.21.(<s>일</s><b>월</b>) 회의</div>',
   page:'<div class="m-pg"><div><b>1쪽</b><i></i><i></i><i></i></div><div><b>2쪽</b><em>2. 추진 계획</em><i></i><i></i></div></div>',
   tblop:'<div class="m-tb"><p><i>구분</i><i>1월</i><i class="nc">2월</i></p><p><i>접수</i><i>12건</i><i class="nc"></i></p><p class="nr"><i>배달</i><i></i><i class="nc"></i></p></div>',
   edit:'<div class="m-ed">AI시대<mark>에</mark> 대응<mark>하여</mark>, 문서 작성 체계<mark>를</mark> 마련</div>',
 };
 const HAND='<span class="hand"></span>';
 const stage=k=>MOTION[k]?`<div class="stage" role="img" aria-label="${esc(RULES[k].t)}: 적용 전 모습이 적용 후 모습으로 바뀌는 예시"><div class="mv">${MOTION[k]}${HAND}</div><button data-mv>${moving?'멈추기':'움직이기'}</button></div>`:'';
-RULES.tblop={t:'표 행·열 추가'};RULES.words={t:'문구 점검'};RULES.edit={n:'직접 수정',t:'글 고치기',q:'프로그램은 문장을 바꾸지 않습니다. 필요한 문장은 직접 고칠 수 있습니다.'};
+RULES.tblop={t:'표 행·열 추가'};RULES.words={t:'날짜·표기 점검'};RULES.edit={n:'직접 수정',t:'글 고치기',q:'프로그램은 문장을 바꾸지 않습니다. 필요한 문장은 직접 고칠 수 있습니다.'};
 const guideHtml=(k,ns)=>{const g=GUIDE[k],r=RULES[k];return `<div class="guide">${ns?'':stage(k)}<p class="q"><b>${r.n}</b> ${esc(r.q)}</p><details class="exb"><summary>예시 보기</summary><div class="ba"><div><h5>적용 전</h5>${g.b}</div><div><h5>적용 후</h5>${g.a}</div></div><ul>${g.t.map(x=>`<li>${x}</li>`).join('')}</ul></details></div>`};
 
 /* 상태 */
@@ -50,7 +50,7 @@ const inputReady=c=>c.kind!=='input'||c.val.trim();
 /* 한글 쪽 보기(rhwp) */
 let ctx,lf='';globalThis.measureTextWidth=(f,t)=>{ctx=ctx||document.createElement('canvas').getContext('2d');if(f!==lf){ctx.font=f;lf=f}return ctx.measureText(t).width};
 let engine;
-function loadEngine(){return engine=engine||(async()=>{const t=$('#wasm').textContent.trim(),b=Uint8Array.from(atob(t),c=>c.charCodeAt(0));$('#wasm').textContent='';await RHWP.init({module_or_path:await pipe(b,new DecompressionStream('gzip'))})})()}
+function loadEngine(){return engine=engine||(async()=>{const t=$('#wasm').textContent.trim(),b=Uint8Array.from(atob(t),c=>c.charCodeAt(0));$('#wasm').textContent='';await RHWP.init({module_or_path:await new Response(new (globalThis['xz-decompress'].XzReadableStream)(new Blob([b]).stream())).arrayBuffer()})})()}
 function keyMap(set){ // 쪽 보기의 문단 위치 → 원본 XML 문단
   const secs=set.secs.map(s=>ch(s.documentElement,'p'));
   return (r,any)=>{
@@ -151,24 +151,22 @@ function fontList(){
   $('#ftBody').innerHTML='<p class="muted">파일에 지정된 글꼴입니다. “이 PC: 없음”인 글꼴은 화면에서 비슷한 글꼴로 대신 그리지만, 저장되는 파일에는 여기 적힌 글꼴이 그대로 들어갑니다.</p>'+T('원본',doc)+T('변환본',maps.set||doc);$('#ft').showModal();
 }
 
-/* 문구 점검: 표시만 하고, 고칠지는 사람이 정한다 */
-let words=[],wsel=null,wopen=false;const wskip=new Set(),EXK='aidocu-예외단어';
-const userWords=new Set((()=>{try{return JSON.parse(localStorage.getItem(EXK)||'[]')}catch(e){return []}})());
-const saveUser=()=>{try{localStorage.setItem(EXK,JSON.stringify([...userWords]))}catch(e){toast('이 브라우저에는 예외 단어를 저장할 수 없어 지금 창에서만 적용됩니다.')}};
-function runWords(){if(!maps.set)return;words=checkWords(maps.set,userWords,wskip);{const n=words.filter(isSure).length;$('#wbtn').innerHTML=`문구 점검 ${words.length}${n?` <b class="wn">오류 ${n}</b>`:''}`}if(wsel)wsel=words.find(x=>x.k===wsel.k&&x.a===wsel.a&&x.w===wsel.w)||null;if(wopen)renderWords()}
+/* 날짜·표기 점검: 표시만 하고, 고칠지는 사람이 정한다 */
+let words=[],wsel=null,wopen=false;const wskip=new Set();
+function runWords(){if(!maps.set)return;words=checkWords(maps.set,wskip);const n=words.length;$('#wbtn').innerHTML=`날짜·표기 점검 ${n?`<b class="wn">${n}</b>`:0}`;if(wsel)wsel=words.find(x=>x.k===wsel.k&&x.a===wsel.a&&x.w===wsel.w)||null;if(wopen)renderWords()}
 /* 문서 위 문구 표시: 확실한 오류는 꼬리표로, 단순 의심은 작은 물음표로 띄운다. 글자에는 색을 입히지 않는다 */
-const seenW=new Set(),wid=x=>x.k+'|'+x.a+'|'+x.w,tagText=x=>x.t==='날짜'?(x.fix?`요일 확인: ${x.fix.at(-2)}요일`:'날짜 확인'):`오타? ${x.fix||sug(x.w)[0]?`→ ${x.fix||sug(x.w)[0]}`:'확인'}`;
+const seenW=new Set(),wid=x=>x.k+'|'+x.a+'|'+x.w,tagText=x=>x.day?`요일 확인: ${x.day}요일`:x.t==='날짜'&&!x.fix?'없는 날짜':`→ ${x.fix||'확인'}`;
 const wordSpan=(pg,x)=>{const o=[];for(const r of pg.runs){if(r.k!==x.k)continue;const a=Math.max(x.a,r.at)-r.at,b=Math.min(x.b,r.at+r.n)-r.at;if(a>=b)continue;const X=i=>r.cx[i]??r.w,l=o.at(-1),n={x:r.x+X(a),y:r.y,w:X(b)-X(a),h:r.h};if(l&&Math.abs(l.y+l.h-n.y-n.h)<6){l.w=n.x+n.w-l.x;l.h=Math.max(l.h,n.h);l.y=Math.min(l.y,n.y)}else o.push(n)}return o};
 function wordMarks(pg){
   const ks=new Set(pg.runs.map(r=>r.k)),P=(v,t)=>v/t*100+'%';let h='',n=0;const pw=$('#after').children[0],z=pg.w/((pw&&pw.offsetWidth)||pg.w),row=new Map(),spot=(b,t)=>{const half=([...t].reduce((a,c)=>a+(/[가-힣]/.test(c)?11:6),0)+18)/2*z,r=Math.round(b.y/8),c=Math.max(b.x+b.w/2,(row.get(r)??-1e9)+half);row.set(r,c+half+3*z);return c};
-  for(const x of words){if(!ks.has(x.k)||editing&&editing.k===x.k)continue;const B=wordSpan(pg,x),b=B[0];if(!b)continue;const s=isSure(x),i=words.indexOf(x),on=x===wsel?' on':'',nw=seenW.has(wid(x))?'':' new';
-    if(s||on)h+=B.map(b=>`<u class="wm${on}" style="left:${P(b.x-2,pg.w)};top:${P(b.y-1,pg.h)};width:${P(b.w+4,pg.w)};height:${P(b.h+3,pg.h)}"></u>`).join('');
-    h+=s?`<button class="wtag${on}${nw}" data-wt="${i}" style="left:${P(spot(b,tagText(x)),pg.w)};top:${P(b.y,pg.h)};${nw?`animation-delay:${Math.min(n++,8)*70}ms`:''}" title="${esc(x.m)}. 출력되지 않는 표시입니다">${esc(tagText(x))}</button>`:`<button class="wq${on}" data-wt="${i}" style="left:${P(B.at(-1).x+B.at(-1).w,pg.w)};top:${P(B.at(-1).y,pg.h)}" title="${esc(x.t)}: ${esc(x.m)}. 출력되지 않는 표시입니다" aria-label="확인: ${esc(x.w)}">?</button>`;
+  for(const x of words){if(!ks.has(x.k)||editing&&editing.k===x.k)continue;const B=wordSpan(pg,x),b=B[0];if(!b)continue;const i=words.indexOf(x),on=x===wsel?' on':'',nw=seenW.has(wid(x))?'':' new';
+    h+=B.map(b=>`<u class="wm${on}" style="left:${P(b.x-2,pg.w)};top:${P(b.y-1,pg.h)};width:${P(b.w+4,pg.w)};height:${P(b.h+3,pg.h)}"></u>`).join('');
+    h+=`<button class="wtag${on}${nw}" data-wt="${i}" style="left:${P(spot(b,tagText(x)),pg.w)};top:${P(b.y,pg.h)};${nw?`animation-delay:${Math.min(n++,8)*70}ms`:''}" title="${esc(x.m)}. 출력되지 않는 표시입니다">${esc(tagText(x))}</button>`;
     if(nw)setTimeout(()=>seenW.add(wid(x)),1600)}
   return h;
 }
 const wordBox=x=>{const v=view.after;if(v)for(let i=0;i<v.pages.length;i++){const b=wordSpan(v.pages[i],x)[0];if(b)return{i,...b}}return null};
-const wordActs=x=>`<div class="act">${(x.fix?[x.fix]:x.look?sug(x.w):[]).map(f=>`<button class="yes" data-w="fix" data-f="${esc(f)}">‘${esc(f)}’로 고치기</button>`).join('')}<button data-w="edit">직접 고치기</button><button data-w="skip">이곳만 넘어가기</button>${x.look?`<button data-w="ex">‘${esc(x.w)}’ 예외 단어로 등록</button>`:''}</div>`;
+const wordActs=x=>`<div class="act">${(x.fix?[x.fix]:[]).map(f=>`<button class="yes" data-w="fix" data-f="${esc(f)}">‘${esc(f)}’로 고치기</button>`).join('')}<button data-w="edit">직접 고치기</button><button data-w="skip">이곳만 넘어가기</button></div>`;
 /* 사람이 고치는 것처럼: 틀린 글자만 지우고 새 글자를 쳐 넣은 뒤, 고친 모습을 오래 보여 준다 */
 const nap=ms=>new Promise(r=>setTimeout(r,ms));
 async function typing(el,from,to,loop,first=450){
@@ -183,18 +181,12 @@ async function typeOn(x,b,to){ // 문서의 그 자리에서 고쳐 쓴다
   if(!b||!moving)return;const e=$('#after').children[b.i],pg=view.after.pages[b.i],r=pg.runs.find(r=>r.k===x.k&&r.at<=x.a&&r.at+r.n>x.a);if(!e||!r)return;const z=e.offsetHeight/pg.h,d=document.createElement('div');d.className='frz tyn';
   d.style.cssText=`left:${b.x*z-2}px;top:${b.y*z-3}px;min-width:${b.w*z+4}px;height:${b.h*z+6}px;line-height:${b.h*z+6}px;font-size:${r.s*z}px;letter-spacing:${(r.ls||0)*z}px;font-family:${family(r.f)};font-weight:${r.b?700:400}`;e.append(d);await typing(d,x.w,to,false,260);await nap(500);
 }
-async function startSpeller(dict){await loadSpeller(dict);if(speller.state==='ok'&&doc){runWords();paint()}else if(wopen)renderWords()}
 function openWords(){if(editing)closeEdit();sel=just=null;wopen=true;setPanel('');$('#side').classList.add('wording');renderWords()}
 function closeWords(){wopen=false;wsel=null;$('#side').classList.remove('wording');setPanel(filt);paint()}
 function renderWords(){
-  const st={ok:`단어 사전 사용 중(${speller.ver})`,load:'단어 사전을 여는 중입니다.',none:'단어 사전이 없어 표기 규칙만 점검했습니다. 사전 파일 ko-dict.js를 이 프로그램과 같은 폴더에 두거나 직접 골라 주세요.',bad:'사전 파일을 읽지 못했습니다. ko-dict.js 파일이 맞는지 확인해 주세요.'}[speller.state];
-  const cnt={};for(const x of words)cnt[x.t]=(cnt[x.t]||0)+1;const box=$('#words'),top=box.scrollTop;let last='';
-  const ord=['맞춤법','외래어','날짜','시간','금액','표기','쉬운 말'],rk=x=>isSure(x)?0:x.look?9:1+ord.indexOf(x.t),L=[...words].sort((a,b)=>rk(a)-rk(b));
-  box.innerHTML=`<div class="eh"><h2>문구 점검</h2><button data-w="close">닫기</button></div>${stage('words')}<p class="muted">의심되는 곳을 표시만 합니다. 고칠지는 직접 정하세요. 문맥에 따른 잘못이나 띄어쓰기는 찾지 못할 수 있습니다.</p>
-  <p class="${speller.state==='none'||speller.state==='bad'?'note':'muted'}">${st}${speller.state==='none'||speller.state==='bad'?' <button data-w="dict">사전 파일 고르기</button>':''}</p>
-  ${L.length?'':'<p><b>의심되는 곳이 없습니다.</b></p>'}<ul class="wl">${L.map(x=>{const i=words.indexOf(x),t=ptext(byKey(maps.set,x.k)),g=isSure(x)?'오류로 보이는 곳':'참고로 볼 곳',h=g!==last?`<li class="grp">${g} ${words.filter(y=>isSure(y)===isSure(x)).length}</li>`:'';last=g;
-    return h+`<li class="wi ${x===wsel?'on':''}"><button class="wg" data-w="go" data-i="${i}">${esc(t.slice(Math.max(0,x.a-10),x.a))}<mark>${esc(x.w)}</mark>${esc(t.slice(x.b,x.b+10))}</button>${x===wsel?`<p>${esc(x.m)}</p>${wordActs(x)}`:''}</li>`}).join('')}</ul>
-  <details ${box.querySelector('details[open]')?'open':''}><summary>예외 단어 ${userWords.size}개</summary><form id="exf"><label>단어 추가<input id="exi" placeholder="기관명, 사업명 등. 여러 개는 빈칸으로 나눔"></label></form><div class="chips exl">${[...userWords].map(w=>`<button data-w="unex" data-f="${esc(w)}" title="누르면 예외에서 뺍니다">${esc(w)} ×</button>`).join('')||'<span class="muted">등록한 단어가 없습니다. 등록하면 이 브라우저에 저장됩니다.</span>'}</div></details>`;
+  const box=$('#words'),top=box.scrollTop;
+  box.innerHTML=`<div class="eh"><h2>날짜·표기 점검</h2><button data-w="close">닫기</button></div>${stage('words')}<p class="muted">날짜와 요일, 없는 날짜, 시간과 금액 표기, 자주 틀리는 말을 찾습니다. 일반 오타는 찾지 않습니다.</p>${words.length?'':'<p><b>틀린 곳을 찾지 못했습니다.</b></p>'}<ul class="wl">${words.map((x,i)=>{const t=ptext(byKey(maps.set,x.k));
+    return `<li class="wi ${x===wsel?'on':''}"><button class="wg" data-w="go" data-i="${i}">${esc(t.slice(Math.max(0,x.a-10),x.a))}<mark>${esc(x.w)}</mark>${esc(t.slice(x.b,x.b+10))}</button>${x===wsel?`<p>${esc(x.m)}</p>${wordActs(x)}`:''}</li>`}).join('')}</ul>`;
   box.scrollTop=top;
 }
 function setTextOf(k,val){ // 사용자가 고르거나 적은 글로 문단을 바꾼다
@@ -203,12 +195,11 @@ function setTextOf(k,val){ // 사용자가 고르거나 적은 글로 문단을 
 }
 function wordClick(e){
   const b=e.target.closest('[data-w]');if(!b)return;const w=b.dataset.w,x=wsel;
-  if(w==='close'){if(wopen)return closeWords();wsel=null;renderPop();paint();return}if(w==='dict')return $('#dictf').click();
+  if(w==='close'){if(wopen)return closeWords();wsel=null;renderPop();paint();return}
   if(w==='go'){wsel=words[+b.dataset.i];renderWords();paint();scrollTo('after',[wsel.k]);scrollTo('before',[wsel.k]);return}
-  if(w==='unex'){userWords.delete(b.dataset.f);saveUser();runWords();paint();return}
   if(w==='edit'){closeWords();openEdit(x.k);caret(x.a,x.b);return}
   if(w==='fix'){const t=ptext(byKey(maps.set,x.k));setTextOf(x.k,t.slice(0,x.a)+b.dataset.f+t.slice(x.b));toast(`‘${x.w}’을(를) ‘${b.dataset.f}’로 고쳤습니다. [직접 고친 곳]에서 취소할 수 있습니다.`);const box=wordBox(x),to=b.dataset.f;wsel=null;renderPop();renderList();paint();typeOn(x,box,to).then(()=>rebuild());return}
-  if(w==='skip')wskip.add(x.k+'|'+x.w);if(w==='ex'){userWords.add(x.w);saveUser()}wsel=null;runWords();renderPop();paint();
+  if(w==='skip')wskip.add(x.k+'|'+x.w);wsel=null;runWords();renderPop();paint();
 }
 
 /* 왼쪽 목록 */
@@ -245,7 +236,7 @@ function renderList(){
   document.querySelectorAll('#filt [data-f]').forEach(b=>{const f=b.dataset.f,m=V.filter(c=>GR[c.kind]===f).length;b.setAttribute('aria-pressed',f===filt);b.textContent=`${GN[f]} ${m}`;b.hidden=f==='edit'&&!m&&filt!==f});$('#wbtn').setAttribute('aria-pressed',wopen);
   $('#undo').disabled=!undoS.length;$('#redo').disabled=!redoS.length;
   if(!filt)return;$('#sht').textContent=GN[filt];
-  $('#list').innerHTML=(filt==='auto'?'<li class="grp">원문 모양을 지키며 자동으로 바꾼 내용입니다.</li>':'')+V.filter(c=>GR[c.kind]===filt).map(card).join('')||'<li class="empty">해당하는 항목이 없습니다.</li>';
+  $('#list').innerHTML=(filt==='auto'?'<li class="grp">원문 모양을 지키며 자동으로 바꾼 내용입니다. <button data-rc="again">요약 다시 보기</button></li>':'')+V.filter(c=>GR[c.kind]===filt).map(card).join('')||'<li class="empty">해당하는 항목이 없습니다.</li>';
 }
 /* 문서 위 표시: 결정할 곳마다 번호를 띄우고, 누르면 그 자리에서 고른다 */
 const textBox=(ks,s='after')=>{const v=view[s];if(!v)return null;for(let i=0;i<v.pages.length;i++){const R=v.pages[i].rects.filter(r=>ks.has(r.k));if(R.length){const x=Math.min(...R.map(r=>r.x)),y=Math.min(...R.map(r=>r.y));return{i,x,y,w:Math.max(...R.map(r=>r.x+r.w))-x,h:Math.max(...R.map(r=>r.y+r.h))-y}}}return null};
@@ -280,7 +271,7 @@ async function morph(c,wait=0){
   e.append(m,r);r.onanimationend=()=>{m.remove();r.remove()};
 }
 function renderPop(keep){
-  const p=$('#pop'),c=sel;if(!c&&wsel&&!wopen&&!editing){const x=wsel;p.dataset.id='';p.innerHTML=`<div class="eh"><h2>${isSure(x)?(x.t==='날짜'?'날짜와 요일 확인':'오타로 보입니다'):esc(x.t)}</h2><div class="nv"><button data-w="close">닫기</button></div></div><p class="ww" data-from="${esc(x.w)}" data-to="${esc(x.fix||x.look&&sug(x.w)[0]||'')}"><mark>${esc(x.w)}</mark></p><p class="muted">${esc(x.look&&isSure(x)?'사전에 없는 말입니다. 이름이나 전문 용어라면 넘어가세요.':x.m)}</p>${wordActs(x)}`;p.hidden=false;const q=p.querySelector('.ww');if(q.dataset.to)typing(q,x.w,q.dataset.to,true);return place()}
+  const p=$('#pop'),c=sel;if(!c&&wsel&&!wopen&&!editing){const x=wsel;p.dataset.id='';p.innerHTML=`<div class="eh"><h2>${x.day?'날짜와 요일이 맞지 않습니다':esc(x.t)+' 확인'}</h2><div class="nv"><button data-w="close">닫기</button></div></div><p class="ww" data-from="${esc(x.w)}" data-to="${esc(x.fix||'')}"><mark>${esc(x.w)}</mark></p><p class="muted">${esc(x.m)}</p>${wordActs(x)}`;p.hidden=false;const q=p.querySelector('.ww');if(q.dataset.to)typing(q,x.w,q.dataset.to,true);return place()}
   if(!c||filt||wopen||editing){p.hidden=true;return}
   if(keep&&p.contains(document.activeElement)&&/TEXTAREA|INPUT/.test(document.activeElement.tagName)&&p.dataset.id===c.id)return place();
   const L=todo(),i=L.indexOf(c),same=p.dataset.id===c.id&&!p.hidden,top=p.scrollTop;p.dataset.id=c.id;
@@ -357,7 +348,7 @@ function openEdit(k,pt){
   const inT=!!up(p,'tc'),g=RX_CAP.test(t)?'cap':inT?'table':'edit',W=words.filter(x=>x.k===k);
   $('#edit').innerHTML=`<div class="act" style="margin:0"><button class="yes" data-e="save">완료</button><button data-e="close">취소</button><button data-e="add">아래에 문단 추가</button><button class="nob" data-e="rm">문단 지우기</button>${cur||own?'<button class="nob" data-e="undo">원래대로</button>':''}</div>
    <p class="key"><b>다른 곳을 누르면</b> 저장, <b>Esc</b> 취소, <b>Enter</b> 새 문단</p>${segs(p).some(s=>s.t==='c')?'<p class="note">겹친 글자가 들어 있습니다. 그 글자를 고치면 일반 글자로 바뀝니다.</p>':''}
-   ${W.map(x=>{const F=x.fix?[x.fix]:x.look?sug(x.w):[];return `<p class="note"><b>${esc(x.w)}</b> ${esc(x.m)} ${F.slice(0,3).map(f=>`<button data-fw="${esc(x.w)}" data-ff="${esc(f)}">‘${esc(f)}’로</button>`).join(' ')}</p>`}).join('')}
+   ${W.map(x=>{const F=x.fix?[x.fix]:[];return `<p class="note"><b>${esc(x.w)}</b> ${esc(x.m)} ${F.slice(0,3).map(f=>`<button data-fw="${esc(x.w)}" data-ff="${esc(f)}">‘${esc(f)}’로</button>`).join(' ')}</p>`}).join('')}
    <details><summary>글자 모양 바꾸기 <span class="muted">(${esc(fontText(maps.set,p)||'글이 없습니다')})</span></summary><div class="fm"><label>굵게<select id="eb"><option value="">그대로</option><option value="on">굵게</option><option value="off">보통</option></select></label><label>밑줄<select id="eu"><option value="">그대로</option><option value="on">넣기</option><option value="off">빼기</option></select></label><label>크기(pt)<input id="es" type="number" min="6" max="40" step="0.5" placeholder="그대로" value="${f.size||''}"></label><label>정렬<select id="ea"><option value="">그대로</option><option value="LEFT">왼쪽</option><option value="CENTER">가운데</option><option value="RIGHT">오른쪽</option><option value="JUSTIFY">양쪽</option></select></label></div></details>
    ${tblUi(p)}<details><summary>작성 안내</summary><div class="chips">${Object.keys(GUIDE).map(x=>`<button data-g="${x}" aria-pressed="${x===g}">${RULES[x].t}</button>`).join('')}</div><div id="eg">${guideHtml(g)}</div></details>`;
   $('#eb').value=f.bold||'';$('#eu').value=f.ul||'';$('#ea').value=f.align||'';editing.f0=JSON.stringify(formOf());
@@ -402,6 +393,25 @@ function saveEdit(mode){
   closeEdit(mode==='save');renderList();refresh();if(mode!=='save')toast(mode==='rm'?'문단을 지웠습니다. [되돌리기]로 취소할 수 있습니다.':'이 문단의 수정을 취소했습니다.');
 }
 /* 처음 열었을 때, 본문을 바로 고칠 수 있다는 것을 잠깐 보여 준다 */
+/* 문서를 열면 무엇을 바꿨는지 짧게 보여 준다. 실제로 바뀐 것만 적고, 잠시 뒤 저절로 닫힌다 */
+let rcT=0;
+function recapRows(){
+  const R=[],on=list.filter(c=>c.st==='ok'&&!c.hide),n=c=>c.items?c.items.filter(x=>!x.off).length:1;
+  const F=on.filter(c=>c.rule==='font'&&c.face).sort((a,b)=>n(b)-n(a));for(const c of F.slice(0,3))R.push({ic:'가',from:c.face,to:mapFont(c.face),sub:`${n(c)}곳`});if(F.length>3)R.push({ic:'가',t:`그 밖의 글꼴 ${F.length-3}가지도 범용 글꼴로`});
+  const sp=on.filter(c=>c.rule==='sp'&&c.kind==='auto').reduce((a,c)=>a+n(c),0);if(sp)R.push({ic:'↔',t:`좁힌 자간·장평을 원래대로`,sub:`${sp}곳`});
+  const tidy=on.filter(c=>['unbox','cat','caprow'].includes(c.op)||['space','compose','pua'].includes(c.rule)&&c.kind==='check').reduce((a,c)=>a+n(c),0);if(tidy)R.push({ic:'①',t:'제목 상자·빈칸·특수 기호 정리',sub:`${tidy}곳`});
+  const w=on.find(c=>c.id==='wrap');if(w&&w.items.length)R.push({ic:'⇤',t:'단어가 잘리지 않게 줄 맞춤',sub:`${n(w)}곳`});
+  if(fitPlan&&fitPlan.res){const {n0,n1}=fitPlan.res;R.push({ic:'❐',t:n0===n1?`쪽 수 그대로 ${n1}쪽`:`쪽 수 ${n0}쪽 → ${n1}쪽`})}
+  return R;
+}
+async function recap(){
+  const e=$('#rc'),R=recapRows(),k=pending().length,d=words.length;clearTimeout(rcT);
+  e.innerHTML=`<div class="eh"><h2>${R.length>1?'이렇게 바꿨습니다':'바꿀 곳이 거의 없습니다'}</h2><button data-rc="x">닫기</button></div><ul>${R.map((r,i)=>`<li style="animation-delay:${i*.32}s"><i>${r.ic}</i><span class="rt">${r.from?`<s>${esc(r.from)}</s> <b class="ft"></b>`:esc(r.t)}</span>${r.sub?`<small>${r.sub}</small>`:''}</li>`).join('')}</ul>${k||d?`<div class="act" style="animation-delay:${R.length*.32}s">${k?`<button class="yes" data-rc="go">결정할 곳 ${k}곳 보기</button>`:''}${d?`<button data-rc="w">날짜·표기 확인 ${d}곳</button>`:''}</div>`:''}<div class="rbar"><i></i></div>`;
+  e.hidden=false;const T=[...e.querySelectorAll('.ft')],F=R.filter(r=>r.from),run=e._r={},total=3200+R.length*320+F.length*500;
+  e.querySelector('.rbar i').style.animationDuration=total+4500+'ms';e.querySelector('.rbar i').onanimationend=()=>closeRecap(true);
+  F.forEach(async(r,i)=>{if(moving)await nap(350+i*320);if(e._r!==run)return;T[i].style.fontFamily=`'${r.to}',sans-serif`;typing(T[i],'',r.to,false,200).then(()=>{const c=T[i].querySelector('.tc');c&&c.remove()});T[i].previousElementSibling.classList.add('out')});
+}
+function closeRecap(then){const e=$('#rc');if(e.hidden)return;e._r=null;e.hidden=true;e.innerHTML='';if(then)coach()}
 function coach(){
   const v=view.after,pg=v&&v.pages[0],r=pg&&pg.rects.find(r=>!r.e&&r.w<pg.w*.62&&r.w>pg.w*.25&&r.y>pg.h*.25);if(!r||editing)return;const d=document.createElement('div');d.className='coach';d.style.cssText=`left:${r.x/pg.w*100}%;top:${r.y/pg.h*100}%;width:${r.w/pg.w*100}%;height:${r.h/pg.h*100}%`;d.innerHTML='<b>글을 누르면 바로 고칠 수 있습니다</b><u></u>';$('#after').children[0].append(d);setTimeout(()=>d.remove(),6000);
 }
@@ -421,7 +431,7 @@ function reportHtml(r){
   ${v.added.length?`<h3>원문에 없던 글 (${v.added.length})</h3><ul class="cols">${v.added.filter((x,i,l)=>l.findIndex(y=>y.t===x.t&&y.c===x.c)===i).map(x=>`<li>${esc(cut(x.t,70))}${(n=>n>1?` ${n}곳`:'')(v.added.filter(y=>y.t===x.t&&y.c===x.c).length)} <small>${esc(x.c?x.c.title:'')}</small></li>`).join('')}</ul>`:''}
   <h3>숫자·날짜·금액·영문·한자 대조</h3>${v.fdiff.length?`<table class="t"><tr><th>표기</th><th>원본</th><th>변환본</th></tr>${v.fdiff.slice(0,60).map(x=>`<tr><td>${esc(x[0])}</td><td>${x[1]}번</td><td>${x[2]}번</td></tr>`).join('')}</table><p class="muted">표 구조 변경이나 입력한 제목·설명 때문에 횟수가 달라질 수 있습니다.</p>`:`<p>원본의 ${v.facts}개 표기가 변환본에도 같은 횟수로 있습니다.</p>`}
   ${r.edits.length?`<h3>직접 고친 곳 (${r.edits.length})</h3><table class="t"><tr><th>전</th><th>후</th><th>숫자 등 변화</th></tr>${r.edits.map(e=>`<tr><td>${esc(e.c.b)}</td><td>${esc(e.c.a)}</td><td>${e.lost.length||e.add.length?`<b class="red">빠짐: ${esc(e.lost.join(', ')||'없음')}<br>추가: ${esc(e.add.join(', ')||'없음')}</b>`:'없음'}</td></tr>`).join('')}</table>`:''}
-  <p>문구 점검: 의심되는 곳 ${words.length}곳이 표시되어 있습니다.${words.length?' 고치지 않은 곳은 적힌 그대로 저장됩니다.':''}</p>
+  <p>날짜·표기 점검: 확인할 곳이 ${words.length}곳 있습니다.${words.length?' 고치지 않은 곳은 적힌 그대로 저장됩니다.':''}</p>
   <h3>원칙별로 고칠 곳</h3><table class="t"><tr><th>항목</th><th>원본</th><th>최종본</th></tr>${Object.keys(RULES).filter(k=>r.a[k]||r.b[k]).map(k=>`<tr><td>${RULES[k].n} ${RULES[k].t}</td><td>${r.a[k]||0}곳</td><td>${r.b[k]||0}곳</td></tr>`).join('')}</table>`;
 }
 const plainErr=l=>`<ul>${l.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`;
@@ -480,10 +490,10 @@ async function openFile(buf,name){
     const u=new Uint8Array(buf);let isHwp=false;
     if(u[0]===0xD0&&u[1]===0xCF){await loadEngine();let d;try{d=new RHWP.HwpDocument(u)}catch(x){throw Error('hwp 파일을 열지 못했습니다. 한글에서 [다른 이름으로 저장 → hwpx]로 저장한 뒤 넣어 주세요.')}buf=d.exportHwpx().slice().buffer;d.free();isHwp=true}
     await step(1);const nd=await openDoc(buf);nd.src=buf;origCheck=null;fitPlan=null;fitGen++;faceNo.clear();wskip.clear();closeWords();await step(2);const nl=analyze(nd);await step(3);if(doc)Object.values(doc.imgs).forEach(x=>URL.revokeObjectURL(x));
-    doc=nd;list=nl;fname=name;sel=null;editing=null;dirty=false;lastReport=null;seq=0;just=null;undoS=[];redoS=[];setPanel('');$('#edit').hidden=$('#pop').hidden=true;$('#edit').innerHTML='';
+    doc=nd;list=nl;fname=name;sel=null;editing=null;dirty=false;lastReport=null;seq=0;just=null;undoS=[];redoS=[];setPanel('');$('#edit').hidden=$('#pop').hidden=$('#rc').hidden=true;$('#edit').innerHTML='';
     document.body.classList.add('loaded');$('#fn').textContent=name;$('#hwpnote').hidden=!isHwp;
     ['before','after'].forEach(s=>$('#'+s).scrollTop=0);renderList();
-    await showDoc('before',new Blob([buf]),doc);await rebuild();coach();
+    await showDoc('before',new Blob([buf]),doc);await rebuild();$('#load').hidden=true;recap();
   }catch(e){console.error(e);const m=e.message||String(e);$('#err').textContent=m;if(doc)toast(m)}
   $('#busy').hidden=true;$('#load').hidden=true;
 }
@@ -501,6 +511,7 @@ addEventListener('DOMContentLoaded',()=>{
   document.addEventListener('click',e=>{const m=$('#vm');if(m.open&&!m.contains(e.target))m.open=false});addEventListener('resize',place);
   $('#edit').addEventListener('toggle',e=>{if(e.target.classList.contains('td'))tOpen=e.target.open;place()},true);$('#pop').addEventListener('toggle',place,true);
   document.addEventListener('click',e=>{const b=e.target.closest('[data-mv]');if(!b)return;moving=!moving;document.body.classList.toggle('still',!moving);document.querySelectorAll('[data-mv]').forEach(x=>x.textContent=moving?'멈추기':'움직이기');if(moving)replay()});
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-rc]'),r=$('#rc');if(!b){if(!r.hidden&&!r.contains(e.target))closeRecap();return}const v=b.dataset.rc;if(v==='again')return recap();closeRecap(v==='x');if(v==='go')nav(1);if(v==='w')openWords()});
   const onCard=e=>{if(e.target.closest('[data-w]'))return wordClick(e);if(navClick(e))return;const li=e.target.closest('.card');if(!li)return;const c=list.find(x=>x.id===li.dataset.id),a=e.target.closest('[data-a]'),g=e.target.closest('[data-go]');
     if(a){const w=a.dataset.a;if(w==='reedit')openEdit(c.op==='insp'?`n1_${c.id}`:c.k);else if(w==='del'){snap();dropChange(c);sel=null;dirty=true;refresh();renderList();renderPop()}else decide(c,w)}
     else if(g){scrollTo('before',[g.dataset.go]);scrollTo('after',[g.dataset.go])}
@@ -515,9 +526,6 @@ addEventListener('DOMContentLoaded',()=>{
   for(const s of ['before','after']){$('#'+s).addEventListener('click',e=>{const wt=e.target.closest('[data-wt]');if(wt){const x=words[+wt.dataset.wt];if(!x)return;if(wopen){wsel=x;renderWords();paint();const o=$('#words .wi.on');if(o)o.scrollIntoView({block:'nearest'});return}const same=wsel===x;select(null);if(filt)setPanel('');wsel=same?null:x;renderPop();paint();return}const pe=e.target.closest('[data-pen]');if(pe){const c=list.find(c=>c.op==='tblop'&&keysOf(c,maps.set,'after').has(pe.dataset.pen));return c?goPop(c):openEdit(pe.dataset.pen)}const q=e.target.closest('[data-pin]');if(q){const c=list.find(x=>x.id===q.dataset.pin);return c===sel?select(null):goPop(c)}const i=e.target.closest('i[data-k]');if(!i)return;const c=list.find(x=>x.id===i.dataset.c);if(c&&c.op==='tblop')return goPop(c);if(c&&filt&&GR[c.kind]===filt)return select(c);if(s==='after')openEdit(i.dataset.k,{x:e.clientX,y:e.clientY})});
     $('#'+s).addEventListener('scroll',()=>{if(s==='after')place();if(syncing!==s)sync(s,s==='before'?'after':'before')},{passive:true})}
   $('#wbtn').onclick=()=>wopen?closeWords():openWords();$('#words').onclick=wordClick;$('#showWord').onchange=()=>paint();
-  $('#words').addEventListener('submit',e=>{e.preventDefault();const v=$('#exi').value.trim();if(!v)return;v.split(/[\s,]+/).forEach(x=>userWords.add(x));saveUser();runWords();paint();$('#exi').focus()});
-  $('#dictf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const t=await f.text(),g=k=>(t.match(new RegExp(`"${k}":"([^"]*)"`))||[])[1];speller.state='none';if(g('aff')&&g('dic'))startSpeller({ver:g('ver'),aff:g('aff'),dic:g('dic')});else{speller.state='bad';renderWords()}};
-  if(globalThis.KO_DICT)setTimeout(()=>startSpeller(globalThis.KO_DICT),50);else{const s=document.createElement('script');s.src='ko-dict.js';s.onload=()=>globalThis.KO_DICT&&startSpeller(globalThis.KO_DICT);document.head.append(s)}
   $('#showWait').onchange=()=>rebuild();$('#showFont').onclick=()=>{fontOn=!fontOn;fontLegend();paint()};document.addEventListener('click',e=>{if(e.target.closest('[data-fonts]'))fontList()});$('#fin').addEventListener('close',()=>rebuild());
   for(const s of ['before','after'])$('#'+s).addEventListener('mouseover',e=>{const i=e.target.closest('i[data-k]');if(i===tipE)return;hideTip();if(!i||editing&&s==='after')return;tipE=i;tipT=setTimeout(()=>fontTip(i),280)});for(const s of ['before','after']){$('#'+s).addEventListener('mouseleave',hideTip);$('#'+s).addEventListener('scroll',hideTip,{passive:true})}
   $('#final').onclick=openFinal;$('#dl').onclick=finalize;$('#finBody').onclick=e=>{if(e.target.id==='log')return saveLog();const b=e.target.closest('[data-cause]');if(b){$('#fin').close();const c=list.find(c=>c.id===b.dataset.cause);if(wopen)closeWords();setPanel(GR[c.kind]);select(c)}};
