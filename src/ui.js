@@ -400,7 +400,7 @@ function recapRows(){
   const F=on.filter(c=>c.rule==='font'&&c.face).sort((a,b)=>n(b)-n(a));for(const c of F.slice(0,3))R.push({ic:'가',from:c.face,to:mapFont(c.face),sub:`${n(c)}곳`});if(F.length>3)R.push({ic:'가',t:`그 밖의 글꼴 ${F.length-3}가지도 범용 글꼴로`});
   const sp=on.filter(c=>c.rule==='sp'&&c.kind==='auto').reduce((a,c)=>a+n(c),0);if(sp)R.push({ic:'↔',t:`좁힌 자간·장평을 원래대로`,sub:`${sp}곳`});
   const tidy=on.filter(c=>['unbox','cat','caprow'].includes(c.op)||['space','compose','pua'].includes(c.rule)&&c.kind==='check').reduce((a,c)=>a+n(c),0);if(tidy)R.push({ic:'①',t:'제목 상자·빈칸·특수 기호 정리',sub:`${tidy}곳`});
-  const w=on.find(c=>c.id==='wrap');if(w&&w.items.length)R.push({ic:'⇤',t:'단어가 잘리지 않게 줄 맞춤',sub:`${n(w)}곳`});
+  const w=on.find(c=>c.id==='wrap');if(w&&w.items.length)R.push({ic:'⇤',t:'단어가 잘리지 않게 줄 맞춤',sub:`${n(w)}곳`});const it=on.find(c=>c.id==='indent');if(it&&it.items.length)R.push({ic:'⇥',t:'둘째 줄 앞머리를 첫 줄 글자에 맞춤',sub:`${n(it)}곳`});
   if(fitPlan&&fitPlan.res){const {n0,n1}=fitPlan.res;R.push({ic:'❐',t:n0===n1?`쪽 수 그대로 ${n1}쪽`:`쪽 수 ${n0}쪽 → ${n1}쪽`})}
   return R;
 }

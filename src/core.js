@@ -295,7 +295,7 @@ function analyze(set){
     }
   });
   const fmt=[...groups.values()].filter(g=>g.items.length||g.kind==='auto'&&g.blank.length);
-  const ord=['auto','check','input','see'],L=[...fmt,{id:'wrap',rule:'wrap',kind:'auto',title:'자간을 줄여 한 줄로, 단어가 잘리지 않게 맞춤',items:[],blank:[]},{id:'pages',rule:'page',kind:'auto',title:'쪽 나눔을 원본과 맞춤',items:[],blank:[]},...out];
+  const ord=['auto','check','input','see'],L=[...fmt,{id:'wrap',rule:'wrap',kind:'auto',title:'자간을 줄여 한 줄로, 단어가 잘리지 않게 맞춤',items:[],blank:[]},{id:'indent',rule:'wrap',kind:'auto',title:'둘째 줄 앞머리를 첫 줄 글자에 맞춤',note:'기호 뒤 글이 시작하는 자리에 다음 줄도 맞췄습니다. 원본에서 일부러 다르게 둔 들여쓰기는 그대로 둡니다.',items:[],blank:[]},{id:'pages',rule:'page',kind:'auto',title:'쪽 나눔을 원본과 맞춤',items:[],blank:[]},...out];
   L.forEach((c,i)=>{c.i=i;c.hide=!!c.items&&!c.items.length;c.st=c.keep?'no':c.kind==='auto'||c.kind==='check'&&c.op!=='gantt'||c.op==='see'?'ok':'wait';c.memo=''});
   return L.sort((a,b)=>ord.indexOf(a.kind)-ord.indexOf(b.kind)||a.i-b.i);
 }

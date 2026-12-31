@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; form-action 'none'">
-<title>AI시대 행정문서 변환기</title>
+<title>AI시대 행정문서 변환기 v@@VER</title>
 <style>
 :root{--ink:#1d2630;--mut:#5b6673;--line:#d3d9e0;--bg:#e9ecf0;--pan:#fff;--ac:#1f4e79;--acs:#e6eef6;--ok:#2c7a4b;--wt:#a86400;--no:#6b7280;--ed:#6b3fa0;--red:#b3261e}
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -9,7 +9,7 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;font:14px/1.55 "�
 button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer;background:#fff;border:1px solid #b6bfc9;border-radius:5px;padding:5px 11px}button:hover{border-color:var(--ac)}button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 .pri,.yes{background:var(--ac);border-color:var(--ac);color:#fff}
-header{display:flex;align-items:center;gap:8px;padding:9px 16px;background:var(--pan);border-bottom:1px solid var(--line)}header h1{font-size:16px;margin:0 10px 0 0;white-space:nowrap}#fn{flex:1;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}header button{white-space:nowrap}
+header{display:flex;align-items:center;gap:8px;padding:9px 16px;background:var(--pan);border-bottom:1px solid var(--line)}header h1 small{font-weight:400;font-size:12px;color:var(--mut);margin-left:3px}header h1{font-size:16px;margin:0 10px 0 0;white-space:nowrap}#fn{flex:1;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}header button{white-space:nowrap}
 body:not(.loaded) .need,body.loaded #start{display:none!important}
 #start{flex:1;overflow:auto;display:grid;place-items:center;padding:24px}.st0{max-width:780px;width:100%}.st0 h2{font-size:25px;line-height:1.35;margin:0 0 8px}.drop{margin:14px 0 12px;padding:26px 20px;border:2px dashed #9fb0c2;border-radius:8px;background:#fff;text-align:center}.drag .drop{border-color:var(--ac);background:var(--acs)}.drop p{margin:0 0 14px}.st0 ul{padding-left:20px;margin:8px 0}.st0 li{margin:4px 0}#err{color:var(--red);font-weight:700;min-height:22px}
 main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr}main.open{grid-template-columns:364px 1fr 1fr}
@@ -64,7 +64,7 @@ dialog{border:0;border-radius:8px;padding:0;width:min(860px,94vw);max-height:90v
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
 @media(max-width:640px){.hero{grid-template-columns:1fr}}
 </style></head><body>
-<header><h1>AI시대 행정문서 변환기</h1><span id="fn"></span><button data-dlg="#gd">작성 예시</button><button class="need" data-open>다른 문서 열기</button><button class="need pri" id="final">최종본 만들기</button></header>
+<header><h1>AI시대 행정문서 변환기 <small>v@@VER</small></h1><span id="fn"></span><button data-dlg="#gd">작성 예시</button><button class="need" data-open>다른 문서 열기</button><button class="need pri" id="final">최종본 만들기</button></header>
 <div id="hwpnote" hidden>hwp 파일을 hwpx로 바꿔 열었습니다. 이 과정에서 서식이 달라질 수 있으니, 정확한 결과가 필요하면 한글에서 hwpx로 저장해 다시 열어 주세요.</div>
 <input type="file" id="file" accept=".hwpx,.hwp" hidden>
 <div id="start"><div class="st0"><h2>쓰던 보고서를 AI도 읽기 쉬운 양식으로 바꿉니다</h2><p>문장은 그대로 두고 글꼴, 제목 상자, 표 같은 형식만 바꿉니다. 원문 모양을 최대한 지키면서 자동으로 바꾸고, 바뀐 곳을 원본과 나란히 보여 줍니다.</p>

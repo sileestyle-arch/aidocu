@@ -36,7 +36,7 @@ for d, _, fs in sorted(os.walk(os.path.join(PKG, 'notices'))):
 for f in ('python-hwpx-LICENSE.txt', 'python-hwpx-NOTICE.txt', 'kordoc-LICENSE.txt', 'xz-decompress-NOTICE.txt'):
     lic += f'\n\n===== {f} =====\n' + read(ROOT, 'licenses', f)
 
-out = read(ROOT, 'src/index.tpl.html')
+out = read(ROOT, 'src/index.tpl.html').replace('@@VER', read(ROOT, 'VERSION').strip())
 for k, v in {'@@LIC': html.escape(lic), '@@WASM': wasm,
              '@@SMP': base64.b64encode(open(os.path.join(ROOT, 'src/sample.hwpx'), 'rb').read()).decode(),
              '@@RHWP': js, '@@CORE': read(ROOT, 'src/core.js'), '@@CHECK': read(ROOT, 'src/check.js'), '@@FIT': read(ROOT, 'src/fit.js'), '@@WORDS': read(ROOT, 'src/words.js'), '@@UI': read(ROOT, 'src/ui.js')}.items():
