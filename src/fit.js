@@ -3,6 +3,7 @@
    쪽 보기 엔진(rhwp)으로 실제 줄·쪽 배치를 재서 필요한 곳만 조정한다. */
 
 const TIGHT=10; // 줄 끝에서 잘리는 단어 하나를 넣으려고 줄일 수 있는 자간의 한도(%)
+const WIDE=15; // 긴 낱말을 알맞은 자리에서 끊으려고 넓힐 수 있는 자간의 한도(%)
 const ONE={title:30,body:25,cell2:5,title2:20}; // 한 줄로 맞출 때의 한도: 원본에서 한 줄이던 제목·표 칸, 본문, 원본에서도 두 줄이던 표 칸, 제목
 /* 참고자료에 남은 한글의 줄 배치와 견주면 화면에서 잰 폭은 한글보다 최대 0.6%쯤 작다. 그래서 꽉 찬 줄에는 1.5% 여유를 둔다 */
 const ROOM=.985;
@@ -40,6 +41,12 @@ function linesOf(set,L){ // 문단 → 줄 → 글 조각
 function planLines(T,w,fs,A0,A1,lim=TIGHT){
   const r=[],push=[],n=T.length,sp=c=>/\s/.test(c),sum=(a,b,x)=>{let s=0;for(let i=a;i<b;i++)s+=x[i];return s};let ls=0,first=true,last=null;
   const need=(a,b,A)=>Math.ceil(100*(sum(a,b,w)-A*ROOM)/Math.max(1,sum(a,b,fs)));
+  // 한 줄보다 긴 낱말은 가운뎃점 뒤나 괄호 앞에서 나뉘게 한다. 조금 좁혀 다음 자리까지 넣거나, 조금 넓혀 앞 자리에서 끊는다
+  const soft=q=>/[·,/)」』~]/.test(T[q-1])&&!/[·,/)」』~]/.test(T[q])||/[(「『]/.test(T[q])&&!/[(「『]/.test(T[q-1]);
+  const longWord=(ls,b,we,A)=>{
+    let q=b;while(q<we&&!soft(q))q++;if(q>b){const z=q<we?need(ls,q,A):99;if(z<=TIGHT){r.push([ls,q,Math.max(1,z)]);return q}}
+    q=b;while(q>ls+2&&!soft(q))q--;if(q<=ls+2)return b;const W=sum(ls,q,w),rem=A-W;if(rem<w[q]*.7)return q;
+    const s=Math.floor(100*(rem-w[q]*.45)/Math.max(1,sum(ls,q,fs)));if(s<1)return q;if(s>WIDE)return b;r.push([ls,q,-s]);return q};
   while(ls<n){
     const A=first?A0:A1;let x=0,b=ls;while(b<n&&T[b]!=='\n'&&x+w[b]<=A+.3)x+=w[b++];
     if(b>=n)break;if(T[b]==='\n'){last=null;ls=b+1;first=false;continue}
@@ -48,7 +55,7 @@ function planLines(T,w,fs,A0,A1,lim=TIGHT){
       let ws=b;while(ws>ls&&!sp(T[ws-1]))ws--;let we=b;while(we<n&&!sp(T[we]))we++;
       const s=need(ls,we,A);
       if(s<=TIGHT){r.push([ls,we,Math.max(1,s)]);end=we}else if(ws>ls&&T.slice(ls,ws).trim()){push.push(ws);end=ws}
-      else{let q=b;while(q<we&&!/[·,/)」』]/.test(T[q-1])&&T[q]!=='(')q++;const z=q<we?need(ls,q,A):99;if(q>b&&z<=TIGHT){r.push([ls,q,Math.max(1,z)]);end=q}} // 한 줄보다 긴 낱말은 가운뎃점이나 괄호에서 나뉘게 한다
+      else end=longWord(ls,b,we,A);
     }
     last=[ls,A];while(end<n&&T[end]===' ')end++;if(end<=ls)end=ls+1;ls=end;first=false;
   }
@@ -201,7 +208,7 @@ async function computeFit(use){
   /* 검토 목록에 보일 내용 */
   const keep=(c,k)=>c.items.some(x=>x.off&&x.k===k),tx=k=>{const p=byKey(s0,k);return p?cut(ptext(p),46):''};plan.items={wrap:[],pages:[]};
   if(plan.wrap){const orph=new Set(plan.page?groupPs(s0,groups).flatMap((l,i)=>plan.page.lv[i]>=3?l.flatMap(p=>[p,...all(p,'p')]).map(p=>p.getAttribute(K)):[]):[]);
-    for(const [k,x] of plan.wrap){const r=orph.has(k)&&x.orph||x.r;if(!r.length&&!x.push.length&&!x.fail)continue;const w=x.fail?['한 줄에 넣지 못함: 글을 줄이거나 칸을 넓혀 주세요']:r.map(([a,b,s])=>x.slack?`한글에서 넘치지 않게 여유를 둠, 자간 -${s}%`:x.one?`한 줄로 맞춤, 자간 -${s}%`:`‘${x.t.slice(a,b).trim().split(/\s/).pop()}’ 자간 -${s}%`),m=x.push.map(a=>`‘${x.t.slice(a).split(/\s/)[0]}’ 다음 줄로`);plan.items.wrap.push({k,t:tx(k),d:[...w,...m].join(', '),off:keep(W,k),fail:!!x.fail})}plan.items.wrap.sort((a,b)=>b.fail-a.fail)}
+    for(const [k,x] of plan.wrap){const r=orph.has(k)&&x.orph||x.r;if(!r.length&&!x.push.length&&!x.fail)continue;const w=x.fail?['한 줄에 넣지 못함: 글을 줄이거나 칸을 넓혀 주세요']:r.map(([a,b,s])=>x.slack?`한글에서 넘치지 않게 여유를 둠, 자간 -${s}%`:x.one?`한 줄로 맞춤, 자간 -${s}%`:s<0?`긴 낱말을 ‘${x.t.slice(a,b).trim().slice(-6)}’ 뒤에서 나눔, 자간 +${-s}%`:`‘${x.t.slice(a,b).trim().split(/\s/).pop()}’ 자간 -${s}%`),m=x.push.map(a=>`‘${x.t.slice(a).split(/\s/)[0]}’ 다음 줄로`);plan.items.wrap.push({k,t:tx(k),d:[...w,...m].join(', '),off:keep(W,k),fail:!!x.fail})}plan.items.wrap.sort((a,b)=>b.fail-a.fail)}
   if(plan.page){const ps=groupPs(s0,groups);groups.forEach((g,i)=>{const o=plan.page.off.has(g.s),p=ps[i][0],br=i&&p&&p.previousElementSibling&&p.getAttribute('pageBreak')!=='1',d=[br&&'여기서 새 쪽 시작',LV[plan.page.lv[i]]].filter(Boolean);if(p&&(d.length||o)){const q=ps[i].find(p=>ptext(p).trim())||p;plan.items.pages.push({k:q.getAttribute(K),s:g.s,t:`${g.pg+1}쪽: ${cut(ptext(q),36)||'(표나 그림)'}`,d:o?'맞추지 않음':d.join(', '),off:o})}})}
   return plan;
 }
