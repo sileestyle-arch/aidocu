@@ -123,7 +123,7 @@ function fontId(h,lang,face){
 }
 function derive(set,kind,id,key,fn){ // 원래 모양을 복제해 필요한 속성만 바꾼 새 모양을 만든다
   const ck=kind+id+'|'+key;if(set.cache[ck])return set.cache[ck];
-  const I=headInfo(set.head),M=kind==='c'?I.chars:I.paras,b=M.get(id);if(!b)return id;
+  const I=headInfo(set.head),M=kind==='c'?I.chars:kind==='b'?I.fills:I.paras,b=M.get(id);if(!b)return id;
   const n=b.cloneNode(true);fn(n);
   const nid=String(Math.max(...[...M.keys()].map(Number))+1);n.setAttribute('id',nid);
   b.parentElement.append(n);b.parentElement.setAttribute('itemCnt',b.parentElement.children.length);M.set(nid,n);
@@ -189,11 +189,11 @@ function gantt(h,t){ // 색칠한 칸으로 기간을 나타낸 일정표
   const rows=[];let any=0;
   for(let r=H+1;r<R;r++){
     const lab=[...new Set((g[r]||[]).slice(0,c0))].filter(x=>x&&x.r===r).map(x=>ctext(x.tc)).filter(Boolean).join(' ');
-    const on=[],notes=[];
-    for(const x of new Set((g[r]||[]).slice(c0,c9+1))){if(!x||x.r!==r)continue;const s=ctext(x.tc);if(fc(x)||/^[■●▶→⇒━─\-~◆★☆○]+$/.test(s))for(let c=x.c;c<x.c+x.cs;c++)on.push(c);if(s&&!/^[■●▶→⇒━─\-~◆★☆○]+$/.test(s)){notes.push(s);if(!on.includes(x.c))for(let c=x.c;c<x.c+x.cs;c++)on.push(c)}}
+    const on=[],notes=[],fill=[];
+    for(const x of new Set((g[r]||[]).slice(c0,c9+1))){if(!x||x.r!==r)continue;const s=ctext(x.tc);if(fc(x)&&!s&&!all(x.tc,'pic').length)fill.push(x);if(fc(x)||/^[■●▶→⇒━─\-~◆★☆○]+$/.test(s))for(let c=x.c;c<x.c+x.cs;c++)on.push(c);if(s&&!/^[■●▶→⇒━─\-~◆★☆○]+$/.test(s)){notes.push(s);if(!on.includes(x.c))for(let c=x.c;c<x.c+x.cs;c++)on.push(c)}}
     if(on.length)any++;
     const rest=[...new Set((g[r]||[]).slice(c9+1))].filter(x=>x&&x.r===r).map(x=>ctext(x.tc)).join(' ').trim();
-    if(lab||on.length)rows.push({r,lab,on,notes,rest,x:(g[r]||[]).find(x=>x&&x.r===r)});
+    if(lab||on.length)rows.push({r,lab,on,notes,rest,fill,x:(g[r]||[]).find(x=>x&&x.r===r)});
   }
   if(any<2)return null;
   rows.forEach((w,i)=>{if(w.on.length||/^\s*[-–·]/.test(w.lab))return;const s=[];for(let j=i+1;j<rows.length&&/^\s*[-–·]/.test(rows[j].lab);j++)s.push(...rows[j].on);if(s.length){w.on=s;w.sum=true}});
@@ -203,7 +203,8 @@ function gantt(h,t){ // 색칠한 칸으로 기간을 나타낸 일정표
     w.per=rg.map(([a,b])=>unit(a)===unit(b)?name(a):`${name(a)} ~ ${name(b,year(a))}`).join(', ')+(w.notes.length?` (${w.notes.join(', ')})`:'');
     if(!w.per)w.per='-';
   }
-  return {H,rows,head:cols[0],rest:rows.some(w=>w.rest)?(g[0][c9+1]&&ctext(g[0][c9+1].tc))||'비고':null};
+  const marks=rows.flatMap(w=>w.fill.map(x=>[x,unit(x.c)===unit(x.c+x.cs-1)?'●':`${ctext(unit(x.c).tc)}~${ctext(unit(x.c+x.cs-1).tc)}`]));
+  return {H,rows,marks,head:cols[0],rest:rows.some(w=>w.rest)?(g[0][c9+1]&&ctext(g[0][c9+1].tc))||'비고':null};
 }
 function hier(t){ // 여러 단계로 병합한 분류 열
   const {g,cs,R,C}=grid(t);if(R<4||C<4||cs.some(x=>x.r===0&&(x.rs>1||x.cs>1))||all(t,'tbl').length>0)return null;
@@ -225,6 +226,8 @@ function guessCap(p){
 const RULES={
   font:{n:'원칙 3',t:'범용 글꼴 사용',q:'휴먼명조·중고딕 등 한글 전용 글꼴 대신 함초롬바탕·함초롬돋움·맑은 고딕 등 호환되는 글꼴을 사용합니다.'},
   sp:{n:'원칙 1',t:'자간·장평·줄간격',q:'분량을 맞추기 위해 자간·장평·줄간격을 조정하지 않습니다.'},
+  wrap:{n:'작성 관행',t:'줄 끝 단어',q:'한 단어가 두 줄로 나뉘지 않게, 그 줄의 자간만 조금 줄여 단어를 한 줄에 넣습니다. 행안부 원칙 1(자간 조정 안 함)과는 다른 기준이라 끌 수 있게 했습니다.'},
+  page:{n:'작성 관행',t:'쪽 맞추기',q:'원본의 1쪽은 1쪽, 2쪽은 2쪽에서 시작하게 합니다. 넘치는 쪽만 줄간격을 줄입니다.'},
   space:{n:'원칙 3',t:'단어 중간 빈칸',q:'글자 간격을 맞추기 위해 단어 중간에 빈칸을 넣지 않습니다. (일  정 → 일정)'},
   compose:{n:'원칙 3',t:'글자 겹치기',q:'글자 겹치기를 활용한 번호·기호는 ⑪, (1안)처럼 입력합니다.'},
   pua:{n:'원칙 3',t:'한글 전용 기호',q:'한글 프로그램에서만 보이는 기호는 다른 프로그램과 AI에서 깨집니다. 어디서나 읽히는 기호로 바꿉니다.'},
@@ -253,7 +256,7 @@ function analyze(set){
       if(vals.size)grp('sp',{rule:'sp',kind:'auto',title:'자간을 0으로 되돌림'},p,{d:`자간 ${[...vals].join(', ')}`});
       if(rv.size)grp('ratio',{rule:'sp',kind:'auto',title:'장평을 100%로 되돌림'},p,{d:`장평 ${[...rv].join(', ')}%`});
       const l=lineSp(h,p.getAttribute('paraPrIDRef'));
-      if(l&&l!==160&&ptext(p).trim()&&!up(p,'tc')&&!inHeader(p)&&!up(p,'drawText'))grp('line',{rule:'sp',kind:'check',title:'본문 줄간격을 160%로 맞춤',note:'우본 양식은 160%를 기준으로 탄력 적용을 허용합니다. 필요하면 원문대로 두세요.'},p,{d:`줄간격 ${l}%`});
+      if(l&&l!==160&&ptext(p).trim()&&!up(p,'tc')&&!inHeader(p)&&!up(p,'drawText'))grp('line',{rule:'sp',kind:'check',keep:true,title:'본문 줄간격을 160%로 맞춤',note:'우본 양식은 160%를 기준으로 하되 조정을 허용합니다. 원문 모양과 쪽수를 지키려고 원문대로 두는 것을 기본으로 했습니다.'},p,{d:`줄간격 ${l}%`});
       for(const [rk,fn] of Object.entries(TEXTRULE)){const o=fn(p);if(o.length){const t=ptext(p);grp('t:'+rk,{rule:rk,kind:'check',text:rk,title:{space:'단어 중간 빈칸 없애기',compose:'겹친 글자를 일반 글자로',pua:'한글 전용 기호를 일반 기호로'}[rk]},p,{b:cut(rk==='compose'?applyOps(t,o.map(x=>({...x,ins:`[${t.slice(x.a,x.b)}]`}))):t,46),a:cut(applyOps(t,o),46)})}}
       const un=[...ptext(p)].filter(c=>RX_PUA.test(c)&&!PUA[c]);if(un.length)grp('puax',{rule:'pua',kind:'see',title:'뜻을 알 수 없는 전용 기호가 있음',note:'어떤 기호인지 자동으로 알 수 없어 바꾸지 않았습니다. 한글에서 직접 확인해 주세요.'},p,{d:un.map(c=>'U+'+c.codePointAt(0).toString(16).toUpperCase()).join(' ')});
     }
@@ -275,9 +278,9 @@ function analyze(set){
       }
       if(o.localName!=='tbl')continue;
       const cr=capRow(o);if(cr)add({op:'caprow',rule:'cap',kind:'check',title:'표 안의 제목을 표 위로 꺼냄',b:`표 첫 줄: ${ctext(cr.tc)}`,a:`표 위: ${ctext(cr.tc)}`});
-      const ga=gantt(h,o),hi=!ga&&hier(o),G=grid(o);
-      if(ga)add({op:'gantt',rule:'table',kind:'check',title:'색칠한 일정표를 글자 일정표로',b:`색으로 기간을 표시한 ${G.R}행 ${G.C}열 표`,rows:ga.rows.map(w=>[w.lab,w.per+(w.sum?' ★':'')]),note:'색칠된 칸을 읽어 기간으로 옮겼습니다. 한 칸을 절반만 칠한 경우 등은 구분하지 못하니 기간을 꼭 대조해 주세요.'+(ga.rows.some(w=>w.sum)?' ★는 원문에 색이 없어 하위 항목의 기간을 합친 값입니다.':'')});
-      else if(hi)add({op:'hier',rule:'table',kind:'check',title:'여러 단계로 병합한 분류를 한 칸으로',b:`분류 열 ${hi.k}개, 세로 병합`,rows:Array.from({length:Math.min(G.R,40)-1},(_,i)=>[ctext(G.g[i+1][0].tc),hi.path(i+1)]),note:'상위 → 하위 순서로 이어 적어 각 줄만 읽어도 뜻이 통하게 했습니다.'});
+      const ga0=gantt(h,o),ga=ga0&&ga0.marks.length?ga0:null,hi=!ga0&&hier(o),G=grid(o);
+      if(ga)add({op:'gantt',rule:'table',kind:'check',ways:{mark:'원문 표 모양 그대로, 칠한 칸에 기간이나 ● 표시 넣기',text:'기간을 글로 적은 단순한 표로 바꾸기'},way:'mark',title:'색칠한 일정표에 글자 표시 넣기',b:`색으로 기간을 표시한 ${G.R}행 ${G.C}열 표`,rows:ga.rows.map(w=>[w.lab,w.per+(w.sum?' ★':'')]),note:'색칠된 칸을 읽어 기간으로 옮겼습니다. 한 칸을 절반만 칠한 경우 등은 구분하지 못하니 기간을 꼭 대조해 주세요.'+(ga.rows.some(w=>w.sum)?' ★는 원문에 색이 없어 하위 항목의 기간을 합친 값입니다.':'')});
+      else if(hi)add({op:'hier',rule:'table',kind:'check',keep:true,title:'여러 단계로 병합한 분류를 한 칸으로',b:`분류 열 ${hi.k}개, 세로 병합`,rows:Array.from({length:Math.min(G.R,40)-1},(_,i)=>[ctext(G.g[i+1][0].tc),hi.path(i+1)]),note:'바꾸면 상위 → 하위 순서로 이어 적습니다. 업무상 필요한 병합은 허용되므로 원문 표 모양을 지키는 것을 기본으로 했습니다.'});
       else{const mg=G.cs.filter(x=>x.rs>1||x.cs>1).length;if(mg>=5&&!cr)add({op:'see',rule:'table',kind:'see',title:'병합이 많은 표',b:`${G.R}행 ${G.C}열, 병합된 칸 ${mg}개: ${cut(G.cs.map(x=>ctext(x.tc)).filter(Boolean).join(', '),70)}`,note:'업무상 필요한 병합은 허용됩니다. 조직도나 배치용 표라면 한글에서 단순한 표로 바꾸는 것을 검토해 주세요.'})}
       const hp=hostP(o),ne=G.cs.filter(x=>ctext(x.tc)).length;
       if(!cr&&G.R>=2&&G.C>=2&&ne>=4&&!c1(o,'caption')&&!isHeadish(prevText(hp))&&!G.cs.some(x=>/^[➡→⇨▶⬇]$/.test(ctext(x.tc)))&&!ptext(hp).trim()){const g=guessCap(hp);add({op:'addcap',rule:'cap',kind:'input',title:'표 위에 제목 넣기',b:`제목 없는 표: ${cut(G.cs.slice(0,G.C).map(x=>ctext(x.tc)).join(' | '),50)}`,ph:'표 제목',val:g?`< ${g} >`:'',note:g?'가까운 제목에서 가져온 제안입니다. 표 내용에 맞는지 확인하고 고쳐 주세요.':'원문에 없는 글이라 직접 입력해야 들어갑니다.'})}
@@ -289,8 +292,8 @@ function analyze(set){
     }
   });
   const fmt=[...groups.values()].filter(g=>g.items.length||g.kind==='auto'&&g.blank.length);
-  const ord=['auto','check','input','see'],L=[...fmt,...out];
-  L.forEach((c,i)=>{c.i=i;c.hide=!!c.items&&!c.items.length;c.st=c.keep?'no':c.kind==='auto'?'ok':'wait';c.memo=''});
+  const ord=['auto','check','input','see'],L=[...fmt,{id:'wrap',rule:'wrap',kind:'auto',title:'줄 끝에서 잘리는 단어를 자간으로 맞춤',items:[],blank:[]},{id:'pages',rule:'page',kind:'auto',title:'쪽 나눔을 원본과 맞춤',items:[],blank:[]},...out];
+  L.forEach((c,i)=>{c.i=i;c.hide=!!c.items&&!c.items.length;c.st=c.keep?'no':c.kind==='auto'||c.kind==='check'&&c.op!=='gantt'||c.op==='see'?'ok':'wait';c.memo=''});
   return L.sort((a,b)=>ord.indexOf(a.kind)-ord.indexOf(b.kind)||a.i-b.i);
 }
 
@@ -336,15 +339,18 @@ const OPS={
     const cr=capRow(t);if(!cr)return;const host=hostP(t),p=cps(cr.tc).find(x=>ptext(x).trim());
     const dh=cells(t).map(cinfo).filter(x=>x.c===0&&x.r<cr.n).reduce((a,x)=>a+x.h,0);
     ch(t,'tr').slice(0,cr.n).forEach(r=>r.remove());for(const x of cells(t).map(cinfo))c1(x.tc,'cellAddr').setAttribute('rowAddr',x.r-cr.n);
-    t.setAttribute('rowCnt',num(t,'rowCnt')-cr.n);const z=c1(t,'sz');z.setAttribute('height',Math.max(500,num(z,'height')-dh));
+    for(let i=cr.n-1;i>=0;i--)zDel(t,'Row',i);t.setAttribute('rowCnt',num(t,'rowCnt')-cr.n);const z=c1(t,'sz');z.setAttribute('height',Math.max(500,num(z,'height')-dh));
     placeBefore(set,host,p,c.id);p.setAttribute('paraPrIDRef',paraAlign(set,p.getAttribute('paraPrIDRef'),'CENTER',1));
   },
   gantt(set,t,c){
-    const g=gantt(set.head,t);if(!g)return;const W=num(c1(t,'sz'),'width')||cells(t).map(cinfo).filter(x=>x.r===0).reduce((a,x)=>a+x.w,0);
+    const g=gantt(set.head,t);if(!g)return;
+    if(c.way!=='text'){ // 표는 그대로 두고 색칠한 빈칸에만 글자를 넣는다
+      for(const [x,s] of g.marks){const p=cps(x.tc)[0];if(!p)continue;setText(p,s);p.setAttribute('paraPrIDRef',paraAlign(set,p.getAttribute('paraPrIDRef'),'CENTER'));mark(p,c.id)}return}
+    const W=num(c1(t,'sz'),'width')||cells(t).map(cinfo).filter(x=>x.r===0).reduce((a,x)=>a+x.w,0);
     const w=g.rest!=null?[.42,.36,.22]:[.5,.5],hc=g.head.tc.cloneNode(true),body=g.rows.map(r=>r.x.tc.cloneNode(true));
     ch(t,'tr').forEach(r=>r.remove());const rows=[['주요일정','추진 시기',g.rest],...g.rows.map(r=>[r.lab,r.per,r.rest])];
     rows.forEach((v,i)=>{const tr=mk(t.ownerDocument,'tr');w.forEach((f,j)=>{const tc=(i?body[i-1]:hc).cloneNode(true),p=oneCell(tc,v[j]||'');setCell(tc,i,j,W*f);p.setAttribute(K,nk(set,c.id));mark(p,c.id);if(i&&j===1)p.setAttribute('paraPrIDRef',paraAlign(set,p.getAttribute('paraPrIDRef'),'CENTER'));tr.append(tc)});t.append(tr)});
-    t.setAttribute('rowCnt',rows.length);t.setAttribute('colCnt',w.length);mark(t,c.id);
+    const zl=c1(t,'cellzoneList');if(zl)zl.remove();t.setAttribute('rowCnt',rows.length);t.setAttribute('colCnt',w.length);mark(t,c.id);
   },
   hier(set,t,c){
     const h=hier(t);if(!h)return;const {g,R,C}=grid(t),k=h.k,trs=ch(t,'tr'),W=c0=>g[0][c0].w;
@@ -354,7 +360,7 @@ const OPS={
       const s=g[r][k-1].tc.cloneNode(true),p=oneCell(s,h.path(r)||ctext(g[r][0].tc));setCell(s,r,1,pw);p.setAttribute(K,nk(set,c.id));mark(p,c.id);if(r)p.setAttribute('paraPrIDRef',paraAlign(set,p.getAttribute('paraPrIDRef'),'LEFT'));l.push([s,1]);
       for(const x of new Set(g[r].slice(k)))if(x.r===r)l.push([x,x.c-k+2]);plan.push(l)}
     trs.forEach((tr,r)=>{[...tr.children].forEach(x=>x.remove());for(const [x,cc] of plan[r]){const tc=x.tc||x;if(x.tc){c1(tc,'cellAddr').setAttribute('colAddr',cc);if(cc===0){c1(tc,'cellSpan').setAttribute('colSpan',1);c1(tc,'cellSz').setAttribute('width',W(0))}}tr.append(tc)}});
-    t.setAttribute('colCnt',C-k+2);mark(t,c.id);
+    const zl=c1(t,'cellzoneList');if(zl)zl.remove();t.setAttribute('colCnt',C-k+2);mark(t,c.id);
   },
   addcap(set,t,c){if(!c.val.trim())return;const h=hostP(t);const p=newP(set,h,c.val.trim(),c.id,capChar(set,lastChar(h)),paraAlign(set,h.getAttribute('paraPrIDRef'),'CENTER',1));placeBefore(set,h,p,c.id)},
   pic(set,o,c){if(!c.val.trim())return;const h=hostP(o);let cm=c1(o,'shapeComment');if(!cm){cm=mk(o.ownerDocument,'shapeComment');const a=c1(o,'outMargin')||o.lastElementChild;a.after(cm)}cm.textContent=c.val.trim();const p=newP(set,h,'(그림 설명) '+c.val.trim(),c.id,capChar(set,lastChar(h)));h.after(p);mark(p,c.id)},
@@ -386,7 +392,7 @@ function placeBefore(set,host,p,cid){ // 구역 설정이 든 첫 문단 앞에�
   for(const r of ch(host,'run'))if(all(r,'tbl').length||all(r,'pic').length)q.append(r);
   host.after(q);for(const r of ch(p,'run'))host.append(r);host.setAttribute('paraPrIDRef',p.getAttribute('paraPrIDRef'));p.remove();mark(host,cid);
 }
-function build(doc,list,use){
+function build(doc,list,use,plan){
   const set=cloneSet(doc),on=list.filter(use);const idx=new Map();for(const s of set.secs)for(const p of all(s,'p'))idx.set(p.getAttribute(K),p);
   const it=c=>[...c.items.filter(x=>!x.off),...c.blank].map(x=>idx.get(x.k)).filter(Boolean);
   for(const c of on){ // 서식
@@ -398,7 +404,8 @@ function build(doc,list,use){
   const fx=on.find(c=>c.id==='fontx');if(fx)for(const p of it(fx))eachChar(p,id=>{for(const f of new Set(Object.values(faces(set.head,id))))if(f&&!OKF.includes(f)&&faces(set.head,id).hangul!==f)id=fixFont(set,id,f);return id});
   for(const c of on)if(c.text)for(const p of it(c)){const o=TEXTRULE[c.text](p);if(o.length){editText(p,o);mark(p,c.id)}}
   for(const op of ['cat','unbox','gantt','hier','caprow','addcap','pic'])for(const c of on)if(c.op===op){const o=byKey(set,c.k);if(o)OPS[op](set,o,c)}
-  for(const c of on)if(c.op==='edit'||c.op==='insp'){const p=byKey(set,c.k);c.lost=!p;if(p)OPS[c.op](set,p,c)}
+  for(const c of on)if(['edit','insp','tblop'].includes(c.op)){const p=byKey(set,c.k);c.lost=!p;if(p)OPS[c.op](set,p,c)}
+  if(plan===undefined)plan=typeof fitPlan==='undefined'?null:fitPlan;if(plan)applyFit(set,on,plan);
   return set;
 }
 

@@ -21,10 +21,13 @@ for d, _, fs in sorted(os.walk(os.path.join(PKG, 'notices'))):
         if h not in seen:
             seen.add(h); lic += f'\n\n===== {os.path.relpath(os.path.join(d, f), PKG)} =====\n{t}'
 
+for f in ('python-hwpx-LICENSE.txt', 'python-hwpx-NOTICE.txt'):
+    lic += f'\n\n===== {f} =====\n' + read(ROOT, 'licenses', f)
+
 out = read(ROOT, 'src/index.tpl.html')
 for k, v in {'@@LIC': html.escape(lic), '@@WASM': wasm,
              '@@SMP': base64.b64encode(open(os.path.join(ROOT, 'src/sample.hwpx'), 'rb').read()).decode(),
-             '@@RHWP': js, '@@CORE': read(ROOT, 'src/core.js'), '@@UI': read(ROOT, 'src/ui.js')}.items():
+             '@@RHWP': js, '@@CORE': read(ROOT, 'src/core.js'), '@@CHECK': read(ROOT, 'src/check.js'), '@@FIT': read(ROOT, 'src/fit.js'), '@@UI': read(ROOT, 'src/ui.js')}.items():
     assert out.count(k) == 1, k
     out = out.replace(k, v)
 open(os.path.join(ROOT, 'AI시대_행정문서_변환기.html'), 'w', encoding='utf8').write(out)
