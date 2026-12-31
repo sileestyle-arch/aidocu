@@ -8,6 +8,7 @@ const GUIDE={
   wrap:{b:'<p>ㅇ 현장에서 바로 쓰기 쉬운 행정<br>문서 표준을 마련</p>',a:'<p><span style="letter-spacing:-.5px">ㅇ 현장에서 바로 쓰기 쉬운 행정문서</span><br>표준을 마련</p>',t:['자간을 10%까지만 줄입니다. 그보다 많이 줄여야 하면 단어를 통째로 다음 줄로 넘깁니다. 원본에서 한 줄이던 글은 제목과 표 안은 30%, 본문은 25%까지 줄여 한 줄을 지킵니다.','한글의 줄 나눔 기준도 “어절”로 바꿔, 다른 PC에서 열어도 단어가 잘리지 않게 합니다.']},
   page:{b:'<p>1쪽 끝에 2쪽 제목이 올라오거나, 1쪽 내용이 2쪽으로 넘어감</p>',a:'<p>각 쪽이 원본과 같은 문단에서 시작함</p>',t:['내용이 줄어 다음 쪽이 올라올 때는 쪽 나누기를 넣습니다.','내용이 넘칠 때는 그 쪽의 줄간격을 원본에 가깝게 줄입니다.','한글에서 쪽 나누기를 없애려면 문단 맨 앞에서 백스페이스를 누르세요.']},
   space:{b:'<p>일&emsp;정 / 성&emsp;명 / 참 석 자</p>',a:'<p>일정 / 성명 / 참석자</p>',t:['칸을 맞추려면 빈칸 대신 표의 가운데 정렬을 쓰세요.']},
+  quote:{b:'<p>‘27. 1. 7. 까지, \'27년 상반기</p>',a:'<p>’27. 1. 7. 까지, ’27년 상반기</p>',t:['생략을 뜻하는 닫는 따옴표(’)를 씁니다.','말을 묶어 강조한 따옴표는 바꾸지 않습니다.']},
   compose:{b:'<p><span class="bx">11</span> 추진 배경, <span class="bx">1안</span> 직접 개발</p>',a:'<p>⑪ 추진 배경, (1안) 직접 개발</p>',t:['번호는 ①, ⑪처럼 완성된 기호나 (1안)처럼 괄호로 적으세요.']},
   pua:{b:'<p><span class="bx">?</span> 접수 건수 (다른 PC에서 깨진 모습)</p>',a:'<p>· 접수 건수</p>',t:['□ ㅇ - * ※ · 처럼 키보드나 기본 기호표에 있는 것을 쓰세요.']},
   box:{b:tb([['<b>1</b>','<b>추진 배경</b>']]),a:'<p><b><u>1. 추진 배경</u></b></p>',t:['번호와 제목은 한 줄에 이어 적습니다. 예: 참고 1. 세부 일정','꾸밈이 필요하면 상자 대신 제목 아래에 밑줄을 넣으세요.']},
@@ -26,6 +27,7 @@ const MOTION={
   sp:'<div class="m-sp">ㅇ (개요) 한 줄에 맞추려고 좁힌 자간을 원래대로 되돌립니다</div>',
   wrap:'<div class="m-wr"><p>바로 쓰기 쉬운 행정<b>문서</b></p><p><i>문서</i>&nbsp;표준을 마련</p></div>',
   space:'<div class="m-big">일<i class="m-gap"></i>정 &nbsp; 참<i class="m-gap g2"></i>석<i class="m-gap g2"></i>자</div>',
+  quote:'<div class="m-wd"><s>‘</s><b>’</b>27. 1. 7. 까지</div>',
   compose:'<div class="m-big"><span class="m-num">11</span> 추진 배경</div>',
   pua:'<div class="m-big"><span class="m-pua"><i>?</i><b>·</b></span> 접수 건수</div>',
   box:'<div class="m-box"><b class="m-no">1<i>.</i></b><b class="m-ti">추진 배경</b><u></u></div>',
@@ -399,7 +401,7 @@ function recapRows(){
   const R=[],on=list.filter(c=>c.st==='ok'&&!c.hide),n=c=>c.items?c.items.filter(x=>!x.off).length:1;
   const F=on.filter(c=>c.rule==='font'&&c.face).sort((a,b)=>n(b)-n(a));for(const c of F.slice(0,3))R.push({ic:'가',from:c.face,to:mapFont(c.face),sub:`${n(c)}곳`});if(F.length>3)R.push({ic:'가',t:`그 밖의 글꼴 ${F.length-3}가지도 범용 글꼴로`});
   const sp=on.filter(c=>c.rule==='sp'&&c.kind==='auto').reduce((a,c)=>a+n(c),0);if(sp)R.push({ic:'↔',t:`좁힌 자간·장평을 원래대로`,sub:`${sp}곳`});
-  const tidy=on.filter(c=>['unbox','cat','caprow'].includes(c.op)||['space','compose','pua'].includes(c.rule)&&c.kind==='check').reduce((a,c)=>a+n(c),0);if(tidy)R.push({ic:'①',t:'제목 상자·빈칸·특수 기호 정리',sub:`${tidy}곳`});
+  const tidy=on.filter(c=>['unbox','cat','caprow'].includes(c.op)||['space','compose','pua'].includes(c.rule)&&c.kind==='check').reduce((a,c)=>a+n(c),0);const yq=on.find(c=>c.rule==='quote');if(yq)R.push({ic:'’',t:'연도 앞 따옴표를 ’로 통일',sub:`${n(yq)}곳`});if(tidy)R.push({ic:'①',t:'제목 상자·빈칸·특수 기호 정리',sub:`${tidy}곳`});
   const w=on.find(c=>c.id==='wrap');if(w&&w.items.length)R.push({ic:'⇤',t:'단어가 잘리지 않게 줄 맞춤',sub:`${n(w)}곳`});const it=on.find(c=>c.id==='indent');if(it&&it.items.length)R.push({ic:'⇥',t:'둘째 줄 앞머리를 첫 줄 글자에 맞춤',sub:`${n(it)}곳`});
   if(fitPlan&&fitPlan.res){const {n0,n1}=fitPlan.res;R.push({ic:'❐',t:n0===n1?`쪽 수 그대로 ${n1}쪽`:`쪽 수 ${n0}쪽 → ${n1}쪽`})}
   return R;

@@ -39,7 +39,7 @@ function checkWords(set,skip){
   const out=[],ctx={y:0,years:new Set(set.secs.flatMap(s=>all(s,'p').flatMap(p=>[...ptext(p).matchAll(RX_YEAR)].map(yearOf))))};
   for(const s of set.secs)for(const p of all(s,'p')){if([...p.children].every(r=>!c1(r,'t')))continue;const t=ptext(p);if(t.trim().length<2)continue;const k=p.getAttribute(K),mine=[];
     const add=(a,b,x)=>{const w=t.slice(a,b);if(skip.has(k+'|'+w)||mine.some(y=>a<y.b&&b>y.a))return;mine.push({k,a,b,w,...x})};
-    dateScan(t,ctx,add);
+    dateScan(t,ctx,add);for(const o of yearQuote(t)){const z=/^.\s?\d{2}/.exec(t.slice(o.a))[0];add(o.a,o.a+z.length,{t:'표기',m:'연도 앞에는 닫는 따옴표(’)를 씀',fix:'’'+z.slice(1)})}
     for(const r of WRULES){if(r.line&&!r.line(t))continue;for(const m of t.matchAll(r.re)){let x={t:r.t,m:r.m,fix:r.fix&&r.fix(m)};if(r.chk){const c=r.chk(m,t);if(!c)continue;x={t:r.t,m:c.msg||r.m,fix:c.fix}}add(m.index,m.index+m[0].length,x)}}
     out.push(...mine.sort((x,y)=>x.a-y.a));
   }

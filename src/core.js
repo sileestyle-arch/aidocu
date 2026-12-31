@@ -104,7 +104,7 @@ const LANGS=['hangul','latin','hanja','japanese','other','symbol','user'],LU=l=>
 const OKF=['함초롬바탕','함초롬돋움','맑은 고딕','맑은고딕'];
 function mapFont(f){
   if(OKF.includes(f))return f;
-  if(/헤드라인|견고딕|견명조|태고딕|엑스포|제목|둥근|Black|Bold/i.test(f))return '함초롬돋움';
+  if(/헤드라인|견고딕|견명조|태고딕|엑스포|제목|튼튼|둥근|Black|Heavy|Bold/i.test(f))return '함초롬돋움';
   if(/고딕|돋움|굴림|gothic|sans|산세리프|arial|calibri|carlito|tahoma|dotum|gulim/i.test(f))return '맑은 고딕';
   return '함초롬바탕';
 }
@@ -131,7 +131,7 @@ function derive(set,kind,id,key,fn){ // 원래 모양을 복제해 필요한 속
 }
 const setAll=(e,v)=>{for(const l of LANGS)if(e.hasAttribute(l))e.setAttribute(l,v)};
 function eachChar(p,fn){for(const r of ch(p,'run')){r.setAttribute('charPrIDRef',fn(r.getAttribute('charPrIDRef')));for(const c of ch(r,'compose'))for(const q of ch(c,'charPr'))if(q.getAttribute('prIDRef')!=='4294967295')q.setAttribute('prIDRef',fn(q.getAttribute('prIDRef')))}}
-const HEAVY=/헤드라인|견고딕|견명조|태고딕/; // 원래 굵은 글꼴은 바꾼 뒤에도 굵게 보이도록 한다
+const HEAVY=/헤드라인|견고딕|견명조|태고딕|엑스포|제목|튼튼|Black|Heavy|Bold|(?:[가-힣]|\s)(?:EB|B|H)$/i; // 원래 굵은 글꼴은 바꾼 뒤에도 굵게 보이도록 한다
 const setBold=n=>{if(!c1(n,'bold'))(c1(n,'italic')||c1(n,'offset')).after(n.ownerDocument.createElementNS(n.namespaceURI,'hh:bold'))};
 const fixFont=(set,id,face)=>{const f=faces(set.head,id);if(!Object.values(f).includes(face))return id;
   return derive(set,'c',id,'font:'+face,n=>{if(f.hangul===face&&HEAVY.test(face))setBold(n);const r=c1(n,'fontRef');for(const l of LANGS)if(f[l]===face)r.setAttribute(l,fontId(set.head,LU(l),mapFont(OKF.includes(f.hangul)?f.hangul:l==='hangul'?face:f.hangul)))})};
@@ -143,7 +143,15 @@ const isLight=c=>{const m=/^#([0-9a-f]{6})$/i.exec(c||'');if(!m)return false;con
 const circ=s=>{if(/^\d+$/.test(s)){const n=+s;if(n===0)return'⓪';if(n<=20)return String.fromCodePoint(0x245F+n);if(n<=35)return String.fromCodePoint(0x3250+n-20);if(n<=50)return String.fromCodePoint(0x32B0+n-35)}return `(${s})`};
 const RX_PUA=/[\u{E000}-\u{F8FF}\u{F0000}-\u{10FFFD}]/u,PUA={'\u{F02FB}':'·'};
 const HG='가-힣';
+/* 두 자리 연도 앞의 따옴표는 모두 닫는 따옴표 ’(U+2019)로 적는다. 연도가 분명할 때만 고르고, ‘27년 업무계획’처럼 말을 묶은 따옴표는 두지 않고 넘어간다 */
+const RX_YQ=/(?<![\dA-Za-z])[‘'`´′‛](?=\s?\d{2}(?:\s?\.(?!\d{3})|\s?년(?!간|차|생|[가-힣]?\s*이상)|\s*[상하]반기|\s*[1-4]\s*(?:\/\s*4|분기)|\s*[~∼～\-–]\s*[‘’'`]?\d{2}(?!\d)|\s*\/\s*\d{1,2}(?!\d)|\s*\)))/g;
+function yearQuote(t){
+  const o=[];for(const m of t.matchAll(RX_YQ)){const rest=t.slice(m.index+1);let q=null;for(const x of rest.matchAll(/[‘’']/g))if(!/^\s?\d{2}(?!\d)/.test(rest.slice(x.index+1))){q=x;break}
+    if(q&&q[0]!=='‘'&&/\S/.test(rest[q.index-1]||' '))continue;if(/^\s?\d{2}\s*\)/.test(rest)&&!/[(~∼～\-–]\s*$/.test(t.slice(0,m.index)))continue;o.push({a:m.index,b:m.index+1,ins:'’'})}
+  return o;
+}
 const TEXTRULE={
+  quote(p){return yearQuote(ptext(p))},
   space(p){
     const t=ptext(p),ops=[],put=(m,i)=>{for(const s of m.matchAll(/[ \u3000]+/g))if(!ops.some(o=>o.a===i+s.index))ops.push({a:i+s.index,b:i+s.index+s[0].length,ins:''})};
     const w=t.trim();if(new RegExp(`^[${HG}](?:[ \u3000]+[${HG}]){1,5}$`).test(w)){put(w,t.indexOf(w));return ops}
@@ -232,6 +240,7 @@ const RULES={
   wrap:{n:'작성 관행',t:'줄 끝 단어',q:'한 단어가 두 줄로 나뉘지 않게, 그 줄의 자간만 조금 줄여 단어를 한 줄에 넣습니다. 원본에서 한 줄이던 제목과 표 안 글자도 한 줄로 맞춥니다. 행안부 원칙 1(자간 조정 안 함)과는 다른 기준이라 끌 수 있게 했습니다.'},
   page:{n:'작성 관행',t:'쪽 맞추기',q:'원본의 1쪽은 1쪽, 2쪽은 2쪽에서 시작하게 합니다. 넘치는 쪽만 줄간격을 줄입니다.'},
   space:{n:'원칙 3',t:'단어 중간 빈칸',q:'글자 간격을 맞추기 위해 단어 중간에 빈칸을 넣지 않습니다. (일  정 → 일정)'},
+  quote:{n:'작성 관행',t:'연도 따옴표',q:'연도를 두 자리로 줄여 적을 때는 닫는 따옴표를 씁니다. (‘27. 1. 7. → ’27. 1. 7.)'},
   compose:{n:'원칙 3',t:'글자 겹치기',q:'글자 겹치기를 활용한 번호·기호는 ⑪, (1안)처럼 입력합니다.'},
   pua:{n:'원칙 3',t:'한글 전용 기호',q:'한글 프로그램에서만 보이는 기호는 다른 프로그램과 AI에서 깨집니다. 어디서나 읽히는 기호로 바꿉니다.'},
   box:{n:'원칙 2',t:'제목 상자 풀기',q:'제목·요약·중간제목을 표(상자)로 꾸미지 않고, 제목 아래에 밑줄 등을 표시합니다.'},
@@ -260,7 +269,7 @@ function analyze(set){
       if(rv.size)grp('ratio',{rule:'sp',kind:'auto',title:'장평을 100%로 되돌림'},p,{d:`장평 ${[...rv].join(', ')}%`});
       const l=lineSp(h,p.getAttribute('paraPrIDRef'));
       if(l&&l!==160&&ptext(p).trim()&&!up(p,'tc')&&!inHeader(p)&&!up(p,'drawText'))grp('line',{rule:'sp',kind:'check',keep:true,title:'본문 줄간격을 160%로 맞춤',note:'우본 양식은 160%를 기준으로 하되 조정을 허용합니다. 원문 모양과 쪽수를 지키려고 원문대로 두는 것을 기본으로 했습니다.'},p,{d:`줄간격 ${l}%`});
-      for(const [rk,fn] of Object.entries(TEXTRULE)){const o=fn(p);if(o.length){const t=ptext(p);grp('t:'+rk,{rule:rk,kind:'check',text:rk,title:{space:'단어 중간 빈칸 없애기',compose:'겹친 글자를 일반 글자로',pua:'한글 전용 기호를 일반 기호로'}[rk]},p,{b:cut(rk==='compose'?applyOps(t,o.map(x=>({...x,ins:`[${t.slice(x.a,x.b)}]`}))):t,46),a:cut(applyOps(t,o),46)})}}
+      for(const [rk,fn] of Object.entries(TEXTRULE)){const o=fn(p);if(o.length){const t=ptext(p);grp('t:'+rk,{rule:rk,kind:'check',text:rk,title:{space:'단어 중간 빈칸 없애기',quote:'연도 앞 따옴표를 ’로 통일',compose:'겹친 글자를 일반 글자로',pua:'한글 전용 기호를 일반 기호로'}[rk]},p,{b:cut(rk==='compose'?applyOps(t,o.map(x=>({...x,ins:`[${t.slice(x.a,x.b)}]`}))):t,46),a:cut(applyOps(t,o),46)})}}
       const un=[...ptext(p)].filter(c=>RX_PUA.test(c)&&!PUA[c]);if(un.length)grp('puax',{rule:'pua',kind:'see',title:'뜻을 알 수 없는 전용 기호가 있음',note:'어떤 기호인지 자동으로 알 수 없어 바꾸지 않았습니다. 한글에서 직접 확인해 주세요.'},p,{d:un.map(c=>'U+'+c.codePointAt(0).toString(16).toUpperCase()).join(' ')});
     }
     let titled=false;
@@ -342,6 +351,7 @@ const OPS={
   unbox(set,o,c){
     const host=hostP(o),src=boxPs(o).filter(p=>ptext(p).trim());
     if(c.bk==='summary'){let at=host;for(const p of src){at.after(p);mark(p,c.id);at=p}o.remove();if(plainP(host))host.remove();return}
+    if(c.bk==='numtitle'){const q=src[src.length-1],n=ptext(q).search(/\S/);if(n>0)editText(q,[{a:0,b:n,ins:''}])}
     const runs=[],d=o.ownerDocument;const main=src[src.length-1],mine=new Set(ch(main,'run'));
     src.forEach((p,i)=>{
       for(const r of ch(p,'run'))if(!all(r,'ctrl').length)runs.push(r);
@@ -450,7 +460,7 @@ function build(doc,list,use,plan){
 }
 
 /* ───────── 6. 검증 ───────── */
-const norm=s=>s.replace(/^\s*[-–]\s*|\s*[-–]\s*$/g,'').replace(RX_PUA,'').normalize('NFKC').replace(/[\s·•()]/g,'');
+const norm=s=>s.replace(/^\s*[-–]\s*|\s*[-–]\s*$/g,'').replace(RX_PUA,'').replace(/[‘'`´′‛]/g,'’').normalize('NFKC').replace(/[\s·•()]/g,'');
 const secText=set=>set.secs.flatMap(s=>all(s,'p')).map(p=>({k:p.getAttribute(K),t:ptext(p),p}));
 const facts=s=>(s.normalize('NFKC').match(/\d[\d,.:/~]*\d\s*[%억조만천원명건개년월일점배]*|\d\s*[%억조만천원명건개년월일점배]*|[A-Za-z]{2,}|[\u4e00-\u9fff]+/g)||[]).map(x=>x.replace(/\s/g,''));
 function verify(doc,set,list,use){
