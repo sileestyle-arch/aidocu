@@ -9024,7 +9024,9 @@ const TEXTRULE={
   pua(p){const t=ptext(p),o=[];for(const m of t.matchAll(new RegExp(RX_PUA.source,'gu')))if(PUA[m[0]])o.push({a:m.index,b:m.index+m[0].length,ins:PUA[m[0]]});return o},
 };
 const applyOps=(t,ops)=>[...ops].sort((a,b)=>b.a-a.a).reduce((s,o)=>s.slice(0,o.a)+o.ins+s.slice(o.b),t);
-const RX_CAP=/^\s*[<〈《［\[【].*[>〉》］\]】]\s*$/,RX_BUL=/^\s*[□■○◯ㅇ◇◆▷▶▸※*\-–·•▪☐⇨→]/,RX_NO=/^(?:(?:참고|붙임|별첨|별지)\s*\d{0,2}|\d{1,2}|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]|[IVX]{1,4}|[가-하])\s*[.\-]?$/;
+// 표 제목 줄: < 제목 >. 뒤에 범례(■ 시행중 등)가 이어져도 제목으로 본다
+const RX_CAPL=/^\s*[<＜〈《]\s*[^<>＜＞]{2,60}[>＞〉》]/,RX_LEG=/^\s*[(（※*]?\s*단위|^\s*[■●▲◆★□○]\s*\S+(\s+\S+)?\s+[■●▲◆★□○]/;
+const RX_CAP=/^\s*[<＜〈《［\[【].*[>＞〉》］\]】]\s*$/,RX_BUL=/^\s*[□■○◯ㅇ◇◆▷▶▸※*\-–·•▪☐⇨→]/,RX_NO=/^(?:(?:참고|붙임|별첨|별지)\s*\d{0,2}|\d{1,2}|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]|[IVX]{1,4}|[가-하])\s*[.\-]?$/;
 const RX_CAT=/의사결정.*상황.*정보.*회의.*행사/,RX_PER=/^['’‘]?\d{0,4}\.?\s*(\d{1,2}\s*월|[1-4]\s*분기|[상하]반기|\d{1,2}\s*주차?|[1-4]\/4)$/;
 function boxKind(o){
   const T=o.localName==='tbl';if(all(o,'pic').length||all(o,'tbl').length||all(o,'rect').length||all(o,'compose').length)return null;
@@ -9086,8 +9088,9 @@ function hier(t){ // 여러 단계로 병합한 분류 열
   return {k,path:r=>[...new Set(g[r].slice(1,k))].filter(x=>x.c>0||x.cs>1).map(x=>ctext(x.tc)).filter(Boolean).join(' → ')};
 }
 const hostP=o=>up(o,'p');
-function prevText(p){let n=p.previousElementSibling;while(n&&n.localName==='p'){const s=ptext(n).trim();if(s||all(n,'tbl').length)return s;n=n.previousElementSibling}return ''}
-const isHeadish=s=>RX_CAP.test(s)||/^\s*(표|그림)\s*\d/.test(s)||(s.length<=30&&/^\s*(□|■|\d+\.|[ⅠⅡⅢⅣⅤ]|[가-하]\.|\d+\))/.test(s));
+// 표 바로 위의 글. 단위나 범례만 적은 줄은 건너뛰고, 배치용 표 안에 제목이 있으면 그 글을 본다
+function prevText(p){let n=p.previousElementSibling,leg='';while(n&&n.localName==='p'){const s=ptext(n).trim(),t=all(n,'tbl')[0];if(s&&RX_LEG.test(s)&&!leg){leg=s;n=n.previousElementSibling;continue}if(s)return isHeadish(s)||!leg?s:leg;if(t){const x=grid(t).R===1&&cells(t).map(ctext).find(x=>RX_CAPL.test(x));return x||leg}n=n.previousElementSibling}return leg}
+const isHeadish=s=>RX_CAP.test(s)||RX_CAPL.test(s)||/^\s*(표|그림)\s*\d/.test(s)||(s.length<=30&&/^\s*(□|■|\d+\.|[ⅠⅡⅢⅣⅤ]|[가-하]\.|\d+\))/.test(s));
 function guessCap(p){
   let n=p.previousElementSibling,first='';while(n){if(n.localName==='p'){const s=ptext(n).trim();if(s){const m=s.match(/^\W{0,3}\s*[ㅇ○◯\-·•□■]?\s*\(([^)]{2,20})\)/);if(m)return m[1];if(/^[□■]|^\d+\./.test(s))return s.replace(/^[□■]\s*|^\d+\.\s*/,'').slice(0,25);first=first||s}}n=n.previousElementSibling}
   return '';
@@ -9152,7 +9155,7 @@ function analyze(set){
       else if(hi)add({op:'hier',rule:'table',kind:'check',keep:true,title:'여러 단계로 병합한 분류를 한 칸으로',b:`분류 열 ${hi.k}개, 세로 병합`,rows:Array.from({length:Math.min(G.R,40)-1},(_,i)=>[ctext(G.g[i+1][0].tc),hi.path(i+1)]),note:'바꾸면 상위 → 하위 순서로 이어 적습니다. 업무상 필요한 병합은 허용되므로 원문 표 모양을 지키는 것을 기본으로 했습니다.'});
       else{const mg=G.cs.filter(x=>x.rs>1||x.cs>1).length;if(mg>=5&&!cr)add({op:'see',rule:'table',kind:'see',title:'병합이 많은 표',b:`${G.R}행 ${G.C}열, 병합된 칸 ${mg}개: ${cut(G.cs.map(x=>ctext(x.tc)).filter(Boolean).join(', '),70)}`,note:'업무상 필요한 병합은 허용됩니다. 조직도나 배치용 표라면 한글에서 단순한 표로 바꾸는 것을 검토해 주세요.'})}
       const hp=hostP(o),ne=G.cs.filter(x=>ctext(x.tc)).length;
-      if(!cr&&G.R>=2&&G.C>=2&&ne>=4&&!c1(o,'caption')&&!isHeadish(prevText(hp))&&!G.cs.some(x=>/^[➡→⇨▶⬇]$/.test(ctext(x.tc)))&&!ptext(hp).trim()){const g=guessCap(hp);add({op:'addcap',rule:'cap',kind:'input',title:'표 위에 제목 넣기',b:`제목 없는 표: ${cut(G.cs.slice(0,G.C).map(x=>ctext(x.tc)).join(' | '),50)}`,ph:'표 제목',val:g?`< ${g} >`:'',note:g?'가까운 제목에서 가져온 제안입니다. 표 내용에 맞는지 확인하고 고쳐 주세요.':'원문에 없는 글이라 직접 입력해야 들어갑니다.'})}
+      if(!cr&&!G.cs.some(x=>x.r===0&&RX_CAPL.test(ctext(x.tc)))&&G.R>=2&&G.C>=2&&ne>=4&&!c1(o,'caption')&&!isHeadish(prevText(hp))&&!G.cs.some(x=>/^[➡→⇨▶⬇]$/.test(ctext(x.tc)))&&!ptext(hp).trim()){const g=guessCap(hp);add({op:'addcap',rule:'cap',kind:'input',title:'표 위에 제목 넣기',b:`제목 없는 표: ${cut(G.cs.slice(0,G.C).map(x=>ctext(x.tc)).join(' | '),50)}`,ph:'표 제목',val:g?`< ${g} >`:'',note:g?'가까운 제목에서 가져온 제안입니다. 표 내용에 맞는지 확인하고 고쳐 주세요.':'원문에 없는 글이라 직접 입력해야 들어갑니다. 이 문서의 다른 표 제목과 같은 글꼴·크기로 넣습니다.'})}
     }
     for(const o of all(sec,'pic')){
       if(inHeader(o))continue;const z=c1(o,'sz'),cm=c1(o,'shapeComment'),ct=cm?cm.textContent:'';
@@ -9175,7 +9178,31 @@ function newP(set,like,text,cid,charId,paraId){
 const lastChar=p=>{const r=ch(p,'run');return (r.find(x=>all(x,'t').some(t=>t.textContent.trim()))||r[0]).getAttribute('charPrIDRef')};
 const paraAlign=(set,id,al,flat)=>derive(set,'p',id,'al:'+al+(flat||''),n=>{c1(n,'align').setAttribute('horizontal',al);if(flat){all(n,'lineSpacing').forEach(l=>{if(l.getAttribute('type')==='PERCENT')l.setAttribute('value','160')});for(const m of all(n,'margin'))for(const x of m.children)if(['left','right','intent'].includes(x.localName))x.setAttribute('value','0')}});
 const under=(set,id,shape)=>derive(set,'c',id,'ul:'+shape,n=>{const u=c1(n,'underline');u.setAttribute('type','BOTTOM');u.setAttribute('shape',shape);u.setAttribute('color','#000000');if(isLight(n.getAttribute('textColor')))n.setAttribute('textColor','#000000')});
-const capChar=(set,id)=>derive(set,'c',id,'cap',n=>{n.setAttribute('height','1300');n.setAttribute('textColor','#000000');n.setAttribute('shadeColor','none');c1(n,'underline').setAttribute('type','NONE');const r=c1(n,'fontRef');for(const l of LANGS)r.setAttribute(l,fontId(set.head,LU(l),'맑은 고딕'));setAll(c1(n,'spacing'),'0');setAll(c1(n,'ratio'),'100')});
+const capChar=(set,id)=>derive(set,'c',id,'cap',n=>{n.setAttribute('height','1300');for(const x of ['italic','supscript','subscript']){const e=c1(n,x);if(e)e.remove()}setBold(n);n.setAttribute('textColor','#000000');n.setAttribute('shadeColor','none');c1(n,'underline').setAttribute('type','NONE');const r=c1(n,'fontRef');for(const l of LANGS)r.setAttribute(l,fontId(set.head,LU(l),'맑은 고딕'));setAll(c1(n,'spacing'),'0');setAll(c1(n,'ratio'),'100')});
+/* 새로 넣는 표 제목은 이 문서에 이미 있는 표 제목(가장 가까운 것)의 글자 모양을 따른다. 없으면 우본 표준양식(맑은 고딕 13pt 굵게) */
+function capLike(set,h){
+  const L=set.secs.flatMap(s=>all(s,'p')).filter(p=>!inHeader(p)),at=L.indexOf(h);let best=null;
+  L.forEach((p,i)=>{if(p===h||up(p,'tc')||!RX_CAPL.test(ptext(p))||/^n\d+_addcap/.test(p.getAttribute(K)||''))return;let n=p.nextElementSibling;for(let j=0;j<2&&n&&!all(n,'tbl').length&&(!ptext(n).trim()||RX_LEG.test(ptext(n)));j++)n=n.nextElementSibling;if(!n||!all(n,'tbl').length)return;
+    const d=Math.abs(i-at);if(!best||d<best.d){const ids=charIds(p),t=ptext(p);best={d,p,id:ids[t.search(/[<＜〈《]\s*/)+t.match(/[<＜〈《]\s*/)[0].length]}}});
+  return best;
+}
+const capText=v=>{v=v.trim();return RX_CAP.test(v)||RX_CAPL.test(v)||/^(표|그림)\s*\d/.test(v)?v:`< ${v} >`};
+/* 글자마다 어떤 글자 모양인지 */
+const RX_SYM=/[■□●○▲△▼◆◇★☆▶▷]/;
+const charIds=p=>ch(p,'run').flatMap(r=>Array(segs({children:[r],__proto__:null}).reduce((a,s)=>a+s.v.length,0)).fill(r.getAttribute('charPrIDRef')));
+function putChar(p,a,b,id){splitRun(p,a);splitRun(p,b);let at=0;for(const r of ch(p,'run')){const len=segs({children:[r],__proto__:null}).reduce((s,z)=>s+z.v.length,0);if(len&&at>=a&&at+len<=b)r.setAttribute('charPrIDRef',id);at+=len}}
+/* 옮기거나 다시 적은 글이 원래 갖고 있던 색·크기·굵기를 되찾게 한다. pool: 고치기 전 문단들 [{t,ids}], own: 바로 그 문단 */
+function recall(p,ranges,pool,own){
+  const t=ptext(p),W=/\s/,hit=[];
+  for(let [a,b] of ranges){const a0=a,m=/[■□●○▲△▼◆◇★☆▶▷]\s*$/.exec(t.slice(0,a));if(m)a=m.index; // 앞의 색 기호는 뒤따르는 말과 함께 본다
+    for(let i=a;i<b;){
+    if(W.test(t[i])||i&&!W.test(t[i-1])&&i!==a){i++;continue}let best=null;
+    for(const q of pool)for(let j=q.t.indexOf(t[i]);j>=0;j=q.t.indexOf(t[i],j+1)){let n=0;while(i+n<b&&j+n<q.t.length&&t[i+n]===q.t[j+n])n++;while(n&&W.test(t[i+n-1]))n--;const z=t.slice(i,i+n).replace(/\s/g,'').length;
+      if(z<(q===own?2:4)&&!(q===own&&i>=a0&&!/[가-힣\w]/.test(t[i])))continue;if(!best||n>best.n||n===best.n&&q===own&&best.q!==own)best={n,j,q}}
+    if(best){hit.push([i,best]);i+=best.n}else i++}}
+  for(const [i,{n,j,q}] of hit)for(let x=0;x<n;){let y=x+1;while(y<n&&q.ids[j+y]===q.ids[j+x])y++;
+    putChar(p,i+x,i+y,q.ids[j+x]);x=y}
+}
 const mark=(p,cid)=>p.setAttribute('data-c',((p.getAttribute('data-c')||'')+' '+cid).trim());
 const plainP=p=>!ptext(p).trim()&&!all(p,'secPr').length&&!all(p,'ctrl').length&&!['tbl','pic','rect','container','equation','ole'].some(n=>all(p,n).length);
 const oneCell=(tc,text)=>{const ps=cps(tc);ps.slice(1).forEach(p=>p.remove());const p=ps[0],rs=ch(p,'run');const keep=rs.find(r=>all(r,'t').length)||rs[0];rs.forEach(r=>r!==keep&&r.remove());[...keep.children].forEach(c=>c.remove());const t=mk(tc.ownerDocument,'t');t.textContent=text;keep.append(t);return p};
@@ -9184,12 +9211,12 @@ const OPS={
   unbox(set,o,c){
     const host=hostP(o),src=boxPs(o).filter(p=>ptext(p).trim());
     if(c.bk==='summary'){let at=host;for(const p of src){at.after(p);mark(p,c.id);at=p}o.remove();if(plainP(host))host.remove();return}
-    const runs=[],d=o.ownerDocument;const main=src[src.length-1];
+    const runs=[],d=o.ownerDocument;const main=src[src.length-1],mine=new Set(ch(main,'run'));
     src.forEach((p,i)=>{
       for(const r of ch(p,'run'))if(!all(r,'ctrl').length)runs.push(r);
       if(i<src.length-1){const s=mk(d,'run'),t=mk(d,'t');s.setAttribute('charPrIDRef',lastChar(main));if(c.bk==='numtitle')editText(p,[{a:ptext(p).trimEnd().length,b:ptext(p).length,ins:''}]);t.textContent=c.bk==='meta'?' / ':c.bk==='numtitle'?(/[.]$/.test(ptext(p).trim())?' ':'. '):' ';s.append(t);runs.push(s)}
     });
-    if(c.bk!=='meta')for(const r of runs)r.setAttribute('charPrIDRef',under(set,c.bk==='numtitle'?lastChar(main):r.getAttribute('charPrIDRef'),c.doc?'THICK_SLIM':'SOLID'));
+    if(c.bk!=='meta')for(const r of runs)r.setAttribute('charPrIDRef',under(set,c.bk==='numtitle'&&!mine.has(r)?lastChar(main):r.getAttribute('charPrIDRef'),c.doc?'THICK_SLIM':'SOLID'));
     const own=ptext(host).trim(),pp=c.bk==='meta'?paraAlign(set,main.getAttribute('paraPrIDRef'),'RIGHT',1):c.bk==='numtitle'?paraAlign(set,main.getAttribute('paraPrIDRef'),'LEFT',1):derive(set,'p',main.getAttribute('paraPrIDRef'),'l160',n=>all(n,'lineSpacing').forEach(l=>l.getAttribute('type')==='PERCENT'&&l.setAttribute('value','160')));
     let to=host;if(own){to=newP(set,host,'',c.id,lastChar(main));[...to.children].forEach(x=>x.remove());host.before(to)}
     o.remove();for(const r of runs)to.append(r);to.setAttribute('paraPrIDRef',pp);mark(to,c.id);
@@ -9231,7 +9258,8 @@ const OPS={
     trs.forEach((tr,r)=>{[...tr.children].forEach(x=>x.remove());for(const [x,cc] of plan[r]){const tc=x.tc||x;if(x.tc){c1(tc,'cellAddr').setAttribute('colAddr',cc);if(cc===0){c1(tc,'cellSpan').setAttribute('colSpan',1);c1(tc,'cellSz').setAttribute('width',W(0))}}tr.append(tc)}});
     const zl=c1(t,'cellzoneList');if(zl)zl.remove();t.setAttribute('colCnt',C-k+2);mark(t,c.id);
   },
-  addcap(set,t,c){if(!c.val.trim())return;const h=hostP(t);const p=newP(set,h,c.val.trim(),c.id,capChar(set,lastChar(h)),paraAlign(set,h.getAttribute('paraPrIDRef'),'CENTER',1));placeBefore(set,h,p,c.id)},
+  addcap(set,t,c){if(!c.val.trim())return;const h=hostP(t),q=capLike(set,h),v=capText(c.val);
+    const p=q?newP(set,h,v,c.id,q.id,paraAlign(set,q.p.getAttribute('paraPrIDRef'),'CENTER')):newP(set,h,v,c.id,capChar(set,lastChar(h)),paraAlign(set,h.getAttribute('paraPrIDRef'),'CENTER',1));placeBefore(set,h,p,c.id)},
   pic(set,o,c){if(!c.val.trim())return;const h=hostP(o);let cm=c1(o,'shapeComment');if(!cm){cm=mk(o.ownerDocument,'shapeComment');const a=c1(o,'outMargin')||o.lastElementChild;a.after(cm)}cm.textContent=c.val.trim();const p=newP(set,h,'(그림 설명) '+c.val.trim(),c.id,capChar(set,lastChar(h)));h.after(p);mark(p,c.id)},
 };
 // 사용자가 직접 고친 내용
@@ -9242,7 +9270,11 @@ function wordOps(a,b){const A=a.match(/\s+|[^\s]+/g)||[],B=b.match(/\s+|[^\s]+/g
   const o=[];let i=0,j=0,p=0,c=null;const end=()=>{if(c){for(const x of diffOps(c.x,c.y))o.push({a:c.p+x.a,b:c.p+x.b,ins:x.ins});c=null}};
   while(i<n||j<m){if(i<n&&j<m&&A[i]===B[j]&&(A[i].trim()||!c||D[i+1][j+1]>1)){end();p+=A[i].length;i++;j++;continue}c=c||{p,x:'',y:''};if(j>=m||i<n&&D[i+1][j]>=D[i][j+1]){c.x+=A[i];p+=A[i].length;i++}else c.y+=B[j++]}
   end();return o}
-function setText(p,v){const t=ptext(p);if(t===v)return;const O=wordOps(t,v);if(applyOps(t,O)!==v){setOp(p,diffOps(t,v)[0]);return}for(const o of O.reverse())setOp(p,o)}
+// 새로 들어간 글의 자리 [시작, 끝]들을 돌려준다
+function setText(p,v){const t=ptext(p);if(t===v)return [];let O=wordOps(t,v);if(applyOps(t,O)!==v)O=diffOps(t,v);let d=0;const ids=charIds(p);
+  // 새 글의 모양: 지운 글에서 가장 많이 쓴 모양. 색 기호 바로 뒤에 끼운 글은 기호 색을 따라가지 않는다
+  const pick=o=>{if(o.a<o.b){const m=new Map();for(let i=o.a;i<o.b;i++)if(t[i].trim())m.set(ids[i],(m.get(ids[i])||0)+(RX_SYM.test(t[i])?.1:1));return [...m].sort((x,y)=>y[1]-x[1]).map(x=>x[0])[0]}return RX_SYM.test(t[o.a-1]||'')?ids[o.a]:null};
+  const R=[...O].sort((x,y)=>x.a-y.a).map(o=>{const a=o.a+d;d+=o.ins.length-(o.b-o.a);return [a,a+o.ins.length,pick(o)]}).filter(x=>x[1]>x[0]);for(const o of O.reverse())setOp(p,o);for(const [a,b,id] of R)if(id)putChar(p,a,b,id);return R}
 function setOp(p,o){
   if(o.a<o.b)return editText(p,[o]);
   const d=p.ownerDocument,S=segs(p),s=S.find(s=>s.t==='x'&&o.a>s.s&&o.a<=s.s+s.v.length)||S.find(s=>s.t==='x'&&o.a>=s.s&&o.a<=s.s+s.v.length); // 끼워 넣기
@@ -9260,8 +9292,8 @@ function styleP(set,p,f){
 }
 OPS.edit=(set,p,c)=>{
   if(c.del){const own=[...all(p,'tbl'),...all(p,'pic'),...all(p,'rect'),...all(p,'secPr'),...all(p,'ctrl')].length,sib=p.parentElement;if(own||ch(sib,'p').length<2){setText(p,'')}else p.remove();return}
-  setText(p,c.val);styleP(set,p,c.f||{});mark(p,c.id)};
-OPS.insp=(set,p,c)=>{const n=newP(set,p,c.val,c.id,lastChar(p));styleP(set,n,c.f||{});p.after(n);mark(n,c.id)};
+  const R=setText(p,c.val);if(set.pool)recall(p,R,set.pool,set.pool.find(q=>q.k===c.k));styleP(set,p,c.f||{});mark(p,c.id)};
+OPS.insp=(set,p,c)=>{const n=newP(set,p,c.val,c.id,lastChar(p));let r=c,k=c.k;for(let m;(m=/^n1_(insp\d+)$/.exec(k))&&(r=list.find(x=>x.id===m[1]));)k=r.k;if(set.pool)recall(n,[[0,c.val.length]],set.pool,set.pool.find(q=>q.k===k));styleP(set,n,c.f||{});p.after(n);mark(n,c.id)};
 function placeBefore(set,host,p,cid){ // 구역 설정이 든 첫 문단 앞에는 넣을 수 없어 글자를 그 문단으로 옮긴다
   mark(p,cid);if(!all(host,'secPr').length){host.before(p);return}
   const q=newP(set,host,'',cid,lastChar(host));[...q.children].forEach(x=>x.remove());
@@ -9280,6 +9312,7 @@ function build(doc,list,use,plan){
   const fx=on.find(c=>c.id==='fontx');if(fx)for(const p of it(fx))eachChar(p,id=>{for(const f of new Set(Object.values(faces(set.head,id))))if(f&&!OKF.includes(f)&&faces(set.head,id).hangul!==f)id=fixFont(set,id,f);return id});
   for(const c of on)if(c.text)for(const p of it(c)){const o=TEXTRULE[c.text](p);if(o.length){editText(p,o);mark(p,c.id)}}
   for(const op of ['cat','unbox','gantt','hier','caprow','addcap','pic'])for(const c of on)if(c.op===op){const o=byKey(set,c.k);if(o)OPS[op](set,o,c)}
+  set.pool=[...new Set(on.filter(c=>c.op==='edit'||c.op==='insp').map(c=>c.k))].map(k=>{const p=byKey(set,k);return p&&{k,t:ptext(p),ids:charIds(p)}}).filter(Boolean);
   for(const c of on)if(['edit','insp','tblop'].includes(c.op)){const p=byKey(set,c.k);c.lost=!p;if(p)OPS[c.op](set,p,c)}
   if(plan===undefined)plan=typeof fitPlan==='undefined'?null:fitPlan;if(plan)applyFit(set,on,plan);
   return set;
@@ -9466,11 +9499,11 @@ function tblCovered(p,act){const x=tblTarget(p);if(!x)return '';return cells(x.t
    쪽 보기 엔진(rhwp)으로 실제 줄·쪽 배치를 재서 필요한 곳만 조정한다. */
 
 const TIGHT=10; // 줄 끝에서 잘리는 단어 하나를 넣으려고 줄일 수 있는 자간의 한도(%)
-const ONE={title:30,body:25,cell2:15,title2:20}; // 한 줄로 맞출 때의 한도: 원본에서 한 줄이던 제목·표 칸, 본문, 원본에서도 두 줄이던 표 칸, 제목
+const ONE={title:30,body:25,cell2:5,title2:20}; // 한 줄로 맞출 때의 한도: 원본에서 한 줄이던 제목·표 칸, 본문, 원본에서도 두 줄이던 표 칸, 제목
 /* 참고자료에 남은 한글의 줄 배치와 견주면 화면에서 잰 폭은 한글보다 최대 0.6%쯤 작다. 그래서 꽉 찬 줄에는 1.5% 여유를 둔다 */
 const ROOM=.985;
 const flat=s=>s.replace(/[^\S\n]/g,' ');
-const titleLike=(p,T)=>T.trim().length<=45&&(RX_CAP.test(T)||/^\s*(□|■|\d+\s*\.|[ⅠⅡⅢⅣⅤⅥ]|참고|붙임|별첨)/.test(T));
+const titleLike=(p,T)=>T.trim().length<=45&&(RX_CAPL.test(T)||RX_CAP.test(T)||/^\s*(□|■|\d+\s*\.|[ⅠⅡⅢⅣⅤⅥ]|참고|붙임|별첨)/.test(T));
 /* 문단 전체(강제 줄바꿈이 있으면 그 사이)를 한 줄에 넣는 데 필요한 자간 */
 function oneLine(T,w,fs,A0,A1){
   const r=[];let a=0,worst=0;for(const seg of T.split('\n')){const e=a+seg.trimEnd().length,A=a?A1:A0;let W=0,F=0;for(let i=a;i<e;i++){W+=w[i];F+=fs[i]}if(W>A+.3){const s=Math.max(1,Math.ceil(100*(W-A*ROOM)/Math.max(1,F)));r.push([a,e,s]);worst=Math.max(worst,s)}a+=seg.length+1}
@@ -9511,6 +9544,7 @@ function planLines(T,w,fs,A0,A1,lim=TIGHT){
       let ws=b;while(ws>ls&&!sp(T[ws-1]))ws--;let we=b;while(we<n&&!sp(T[we]))we++;
       const s=need(ls,we,A);
       if(s<=TIGHT){r.push([ls,we,Math.max(1,s)]);end=we}else if(ws>ls&&T.slice(ls,ws).trim()){push.push(ws);end=ws}
+      else{let q=b;while(q<we&&!/[·,/)」』]/.test(T[q-1])&&T[q]!=='(')q++;const z=q<we?need(ls,q,A):99;if(q>b&&z<=TIGHT){r.push([ls,q,Math.max(1,z)]);end=q}} // 한 줄보다 긴 낱말은 가운뎃점이나 괄호에서 나뉘게 한다
     }
     last=[ls,A];while(end<n&&T[end]===' ')end++;if(end<=ls)end=ls+1;ls=end;first=false;
   }
@@ -9567,7 +9601,7 @@ async function planWrap(set){
     const was=wasLines(v.p),cell=!!up(v.p,'tc'),title=was&&was.title||titleLike(v.p,T),segN=T.split('\n').length,lim=Math.max(20,was?was.sp:0),p=planLines(T,w,fs,edge-x0,edge-x1,lim);p.lim=TIGHT;
     // 원본보다 한 줄 늘었고 마지막 줄을 붙일 수 있으면, 원본 줄 수를 지킨다
     // 원본에서 한 줄이던 글은 한 줄로 지킨다. 표 칸과 제목은 원본이 두 줄이어도 조금만 줄여 한 줄이 되면 맞춘다
-    const one=oneLine(T,w,fs,edge-x0,edge-x1),single=was&&was.n<=segN&&real>segN,max=single?Math.max(cell||title?ONE.title:ONE.body,was.sp):real===segN+1?(T.trim().length>30?(cell||title?8:0):cell&&T.trim().length<=14?25:title?ONE.title2:cell?ONE.cell2:0):0;
+    const one=oneLine(T,w,fs,edge-x0,edge-x1),single=was&&was.n<=segN&&real>segN,max=single?Math.max(cell||title?ONE.title:ONE.body,was.sp):real===segN+1?(T.trim().length>30?(cell||title?8:0):cell&&T.trim().length<=14?15:title?ONE.title2:cell?ONE.cell2:0):0;
     if(one.r.length&&one.worst<=max){p.base=p.r;p.r=one.r;p.orph=null;p.lim=max;p.one=true;p.single=single}
     else if(single){p.fail=true;p.single=true}
     if(!p.one&&was&&p.orph&&was.n<real){p.base=p.r;p.r=p.orph;p.lim=lim;p.keep=true}

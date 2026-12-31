@@ -3,11 +3,11 @@
    쪽 보기 엔진(rhwp)으로 실제 줄·쪽 배치를 재서 필요한 곳만 조정한다. */
 
 const TIGHT=10; // 줄 끝에서 잘리는 단어 하나를 넣으려고 줄일 수 있는 자간의 한도(%)
-const ONE={title:30,body:25,cell2:15,title2:20}; // 한 줄로 맞출 때의 한도: 원본에서 한 줄이던 제목·표 칸, 본문, 원본에서도 두 줄이던 표 칸, 제목
+const ONE={title:30,body:25,cell2:5,title2:20}; // 한 줄로 맞출 때의 한도: 원본에서 한 줄이던 제목·표 칸, 본문, 원본에서도 두 줄이던 표 칸, 제목
 /* 참고자료에 남은 한글의 줄 배치와 견주면 화면에서 잰 폭은 한글보다 최대 0.6%쯤 작다. 그래서 꽉 찬 줄에는 1.5% 여유를 둔다 */
 const ROOM=.985;
 const flat=s=>s.replace(/[^\S\n]/g,' ');
-const titleLike=(p,T)=>T.trim().length<=45&&(RX_CAP.test(T)||/^\s*(□|■|\d+\s*\.|[ⅠⅡⅢⅣⅤⅥ]|참고|붙임|별첨)/.test(T));
+const titleLike=(p,T)=>T.trim().length<=45&&(RX_CAPL.test(T)||RX_CAP.test(T)||/^\s*(□|■|\d+\s*\.|[ⅠⅡⅢⅣⅤⅥ]|참고|붙임|별첨)/.test(T));
 /* 문단 전체(강제 줄바꿈이 있으면 그 사이)를 한 줄에 넣는 데 필요한 자간 */
 function oneLine(T,w,fs,A0,A1){
   const r=[];let a=0,worst=0;for(const seg of T.split('\n')){const e=a+seg.trimEnd().length,A=a?A1:A0;let W=0,F=0;for(let i=a;i<e;i++){W+=w[i];F+=fs[i]}if(W>A+.3){const s=Math.max(1,Math.ceil(100*(W-A*ROOM)/Math.max(1,F)));r.push([a,e,s]);worst=Math.max(worst,s)}a+=seg.length+1}
@@ -48,6 +48,7 @@ function planLines(T,w,fs,A0,A1,lim=TIGHT){
       let ws=b;while(ws>ls&&!sp(T[ws-1]))ws--;let we=b;while(we<n&&!sp(T[we]))we++;
       const s=need(ls,we,A);
       if(s<=TIGHT){r.push([ls,we,Math.max(1,s)]);end=we}else if(ws>ls&&T.slice(ls,ws).trim()){push.push(ws);end=ws}
+      else{let q=b;while(q<we&&!/[·,/)」』]/.test(T[q-1])&&T[q]!=='(')q++;const z=q<we?need(ls,q,A):99;if(q>b&&z<=TIGHT){r.push([ls,q,Math.max(1,z)]);end=q}} // 한 줄보다 긴 낱말은 가운뎃점이나 괄호에서 나뉘게 한다
     }
     last=[ls,A];while(end<n&&T[end]===' ')end++;if(end<=ls)end=ls+1;ls=end;first=false;
   }
@@ -104,7 +105,7 @@ async function planWrap(set){
     const was=wasLines(v.p),cell=!!up(v.p,'tc'),title=was&&was.title||titleLike(v.p,T),segN=T.split('\n').length,lim=Math.max(20,was?was.sp:0),p=planLines(T,w,fs,edge-x0,edge-x1,lim);p.lim=TIGHT;
     // 원본보다 한 줄 늘었고 마지막 줄을 붙일 수 있으면, 원본 줄 수를 지킨다
     // 원본에서 한 줄이던 글은 한 줄로 지킨다. 표 칸과 제목은 원본이 두 줄이어도 조금만 줄여 한 줄이 되면 맞춘다
-    const one=oneLine(T,w,fs,edge-x0,edge-x1),single=was&&was.n<=segN&&real>segN,max=single?Math.max(cell||title?ONE.title:ONE.body,was.sp):real===segN+1?(T.trim().length>30?(cell||title?8:0):cell&&T.trim().length<=14?25:title?ONE.title2:cell?ONE.cell2:0):0;
+    const one=oneLine(T,w,fs,edge-x0,edge-x1),single=was&&was.n<=segN&&real>segN,max=single?Math.max(cell||title?ONE.title:ONE.body,was.sp):real===segN+1?(T.trim().length>30?(cell||title?8:0):cell&&T.trim().length<=14?15:title?ONE.title2:cell?ONE.cell2:0):0;
     if(one.r.length&&one.worst<=max){p.base=p.r;p.r=one.r;p.orph=null;p.lim=max;p.one=true;p.single=single}
     else if(single){p.fail=true;p.single=true}
     if(!p.one&&was&&p.orph&&was.n<real){p.base=p.r;p.r=p.orph;p.lim=lim;p.keep=true}
