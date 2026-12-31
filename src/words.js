@@ -28,7 +28,7 @@ const WRULES=[ // t: 갈래, m: 설명, re, fix: 바꿀 말(없으면 표시만)
   {t:'쉬운 말',m:'차별로 읽힐 수 있는 말',re:whole2(W_FAIR),fix:rep(W_FAIR)},
 ];
 /* 사전에 없지만 보고서에서 흔한 말 */
-const W_KNOWN=new Set('함초롬바탕 함초롬돋움 휴먼명조 중고딕 한양중고딕 아래아한글 과기정통부 행안부 재경부 기재부 국조실 우본 우리부 경총 온나라 줄간격 장평 개조식 생성형 온편집 부처간 전부처 주무관 사무관 서기관 담당관 과장 국장 본부장 당연직 소요예산 붙임 별첨 챗봇 클라우드 빅데이터 플랫폼 키오스크 업무망 표준안 요구안 자문단 추진단 전담반 협의체 우체국 집배원 취합 불명확성 우편물 우체국예금 우체국보험'.split(' '));
+const W_KNOWN=new Set('함초롬바탕 함초롬돋움 휴먼명조 중고딕 한양중고딕 아래아한글 과기정통부 행안부 재경부 기재부 국조실 우본 우리부 경총 온나라 줄간격 장평 개조식 생성형 온편집 부처간 전부처 주무관 사무관 서기관 담당관 과장 국장 본부장 당연직 소요예산 붙임 별첨 챗봇 클라우드 빅데이터 플랫폼 키오스크 업무망 표준안 요구안 자문단 추진단 전담반 협의체 우체국 집배원 취합 불명확성 우편물 우체국예금 우체국보험 일별 월별 연별 주별 건별 언더라이팅 스마트워크 킥오프 벤치마킹 로드맵 엑셀 일마감 월마감 기준가 듀레이션 익스포저 리스크 컴플라이언스 대시보드 거버넌스 인프라 솔루션 컨설팅 포털 웹사이트 홈페이지 메타데이터 오픈소스 파일럿 태스크포스 워킹그룹 핀테크 인슈어테크 리밸런싱 포트폴리오 벤치마크'.split(' '));
 const W_PRE='재전각신구총본타부비준미초저고',W_SUF=/(성|화|적|부|형|직|안|위|단|률|율|별|용|간|식|권|장|관|청|처|국|과|팀|실|원|법|령|제|비|료|금|액|건|수|량|점|표|망|권역|셀|측|님|들|시|상|하|내|외|당|급|차|분|기|력|자|인|사|소|업|품|물|지|록|서|문)$/;
 
 /* hunspell */
@@ -53,11 +53,15 @@ function suggestFor(w){
 function wordOk(w,user){ // 사전에 있거나, 아는 말을 붙여 쓴 것이면 넘어간다
   const T=speller.test,base=w.replace(new RegExp(`(?:${JOSA})$`),''),known=x=>W_KNOWN.has(x)||user.has(x);
   if(known(w)||known(base)||T(w))return true;
-  const split=(x,n)=>{if(T(x)||known(x)||x.length>2&&known(x.replace(new RegExp(`(?:${JOSA})$`),'')))return true;if(n<1)return false;for(let i=x.length-2;i>=2;i--)if((T(x.slice(0,i))||known(x.slice(0,i)))&&split(x.slice(i),n-1))return true;return false};
+  const DEPT=/(과|단|반|부|팀|실|국|처|청|관|별)$/,split=(x,n)=>{if(T(x)||known(x)||x.length>2&&known(x.replace(new RegExp(`(?:${JOSA})$`),''))||x.length>=3&&DEPT.test(x)&&T(x.slice(0,-1)))return true;if(n<1)return false;for(let i=x.length-2;i>=2;i--)if((T(x.slice(0,i))||known(x.slice(0,i)))&&split(x.slice(i),n-1))return true;return false};
   if(split(w,3))return true;
   const s=W_SUF.exec(base);if(base.length>=3&&s&&split(base.slice(0,-s[0].length),2))return true;
   return base.length>=3&&W_PRE.includes(base[0])&&split(base.slice(1),1);
 }
+/* 확실한 오류와 단순 의심을 나눈다. 거의 안 쓰는 글자가 있거나, 모양이 비슷한 바른 말이 사전에 있으면 오타로 본다 */
+const COMMON=(()=>{const s=new Set(),d=new TextDecoder('euc-kr');for(let a=0xB0;a<=0xC8;a++)for(let b=0xA1;b<=0xFE;b++)s.add(d.decode(new Uint8Array([a,b])));return s})(),sugOf=new Map();
+const sug=w=>{if(!sugOf.has(w))sugOf.set(w,suggestFor(w));return sugOf.get(w)};
+const isSure=x=>x.sure??(x.sure=x.t==='맞춤법'||x.t==='날짜'&&/요일|없습니다/.test(x.m)||!!x.look&&([...x.w].some(c=>!COMMON.has(c))||sug(x.w).some(s=>!s.includes(' '))));
 /* 바뀐 문서의 모든 문단을 점검한다 → [{k,a,b,w,t,m,fix}] */
 function checkWords(set,user,skip){
   const out=[];
