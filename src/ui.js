@@ -333,7 +333,7 @@ addEventListener('DOMContentLoaded',()=>{
   $('#wbtn').onclick=()=>wopen?closeWords():openWords();$('#words').onclick=wordClick;$('#showWord').onchange=()=>paint();
   $('#words').addEventListener('submit',e=>{e.preventDefault();const v=$('#exi').value.trim();if(!v)return;v.split(/[\s,]+/).forEach(x=>userWords.add(x));saveUser();runWords();paint();$('#exi').focus()});
   $('#dictf').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const t=await f.text(),g=k=>(t.match(new RegExp(`"${k}":"([^"]*)"`))||[])[1];speller.state='none';if(g('aff')&&g('dic'))startSpeller({ver:g('ver'),aff:g('aff'),dic:g('dic')});else{speller.state='bad';renderWords()}};
-  {const s=document.createElement('script');s.src='ko-dict.js';s.onload=()=>globalThis.KO_DICT&&startSpeller(globalThis.KO_DICT);document.head.append(s)}
+  if(globalThis.KO_DICT)setTimeout(()=>startSpeller(globalThis.KO_DICT),50);else{const s=document.createElement('script');s.src='ko-dict.js';s.onload=()=>globalThis.KO_DICT&&startSpeller(globalThis.KO_DICT);document.head.append(s)}
   $('#showWait').onchange=()=>rebuild();$('#showFont').onchange=()=>paint();$('#fonts').onclick=fontList;$('#fin').addEventListener('close',()=>{if(pending().length)rebuild()});
   for(const s of ['before','after'])$('#'+s).addEventListener('mouseover',e=>{const i=e.target.closest('i[data-k]');if(i&&!editing&&i.dataset.k!==fk)fontBar(i.dataset.k)});
   $('#final').onclick=openFinal;$('#dl').onclick=finalize;$('#finBody').onclick=e=>{const b=e.target.closest('[data-cause]');if(b){$('#fin').close();filt='all';select(list.find(c=>c.id===b.dataset.cause))}};$('#log').onclick=saveLog;
