@@ -226,7 +226,7 @@ function guessCap(p){
 const RULES={
   font:{n:'원칙 3',t:'범용 글꼴 사용',q:'휴먼명조·중고딕 등 한글 전용 글꼴 대신 함초롬바탕·함초롬돋움·맑은 고딕 등 호환되는 글꼴을 사용합니다.'},
   sp:{n:'원칙 1',t:'자간·장평·줄간격',q:'분량을 맞추기 위해 자간·장평·줄간격을 조정하지 않습니다.'},
-  wrap:{n:'작성 관행',t:'줄 끝 단어',q:'한 단어가 두 줄로 나뉘지 않게, 그 줄의 자간만 조금 줄여 단어를 한 줄에 넣습니다. 행안부 원칙 1(자간 조정 안 함)과는 다른 기준이라 끌 수 있게 했습니다.'},
+  wrap:{n:'작성 관행',t:'줄 끝 단어',q:'한 단어가 두 줄로 나뉘지 않게, 그 줄의 자간만 조금 줄여 단어를 한 줄에 넣습니다. 원본에서 한 줄이던 제목과 표 안 글자도 한 줄로 맞춥니다. 행안부 원칙 1(자간 조정 안 함)과는 다른 기준이라 끌 수 있게 했습니다.'},
   page:{n:'작성 관행',t:'쪽 맞추기',q:'원본의 1쪽은 1쪽, 2쪽은 2쪽에서 시작하게 합니다. 넘치는 쪽만 줄간격을 줄입니다.'},
   space:{n:'원칙 3',t:'단어 중간 빈칸',q:'글자 간격을 맞추기 위해 단어 중간에 빈칸을 넣지 않습니다. (일  정 → 일정)'},
   compose:{n:'원칙 3',t:'글자 겹치기',q:'글자 겹치기를 활용한 번호·기호는 ⑪, (1안)처럼 입력합니다.'},
@@ -292,7 +292,7 @@ function analyze(set){
     }
   });
   const fmt=[...groups.values()].filter(g=>g.items.length||g.kind==='auto'&&g.blank.length);
-  const ord=['auto','check','input','see'],L=[...fmt,{id:'wrap',rule:'wrap',kind:'auto',title:'줄 끝에서 잘리는 단어를 자간으로 맞춤',items:[],blank:[]},{id:'pages',rule:'page',kind:'auto',title:'쪽 나눔을 원본과 맞춤',items:[],blank:[]},...out];
+  const ord=['auto','check','input','see'],L=[...fmt,{id:'wrap',rule:'wrap',kind:'auto',title:'자간을 줄여 한 줄로, 단어가 잘리지 않게 맞춤',items:[],blank:[]},{id:'pages',rule:'page',kind:'auto',title:'쪽 나눔을 원본과 맞춤',items:[],blank:[]},...out];
   L.forEach((c,i)=>{c.i=i;c.hide=!!c.items&&!c.items.length;c.st=c.keep?'no':c.kind==='auto'||c.kind==='check'&&c.op!=='gantt'||c.op==='see'?'ok':'wait';c.memo=''});
   return L.sort((a,b)=>ord.indexOf(a.kind)-ord.indexOf(b.kind)||a.i-b.i);
 }
@@ -367,7 +367,14 @@ const OPS={
 };
 // 사용자가 직접 고친 내용
 function diffOps(a,b){let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;let j=0;while(j<a.length-i&&j<b.length-i&&a[a.length-1-j]===b[b.length-1-j])j++;return i===a.length&&i===b.length?[]:[{a:i,b:a.length-j,ins:b.slice(i,b.length-j)}]}
-function setText(p,v){const t=ptext(p);if(t===v)return;const o=diffOps(t,v)[0];
+// 여러 군데를 고쳐도 사이에 있는 글의 굵기나 색이 남도록, 낱말 단위로 견줘 달라진 곳만 바꾼다
+function wordOps(a,b){const A=a.match(/\s+|[^\s]+/g)||[],B=b.match(/\s+|[^\s]+/g)||[],n=A.length,m=B.length;if(!n||!m||n*m>4e6)return diffOps(a,b);
+  const D=Array.from({length:n+1},()=>new Uint16Array(m+1));for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)D[i][j]=A[i]===B[j]?D[i+1][j+1]+1:Math.max(D[i+1][j],D[i][j+1]);
+  const o=[];let i=0,j=0,p=0,c=null;const end=()=>{if(c){for(const x of diffOps(c.x,c.y))o.push({a:c.p+x.a,b:c.p+x.b,ins:x.ins});c=null}};
+  while(i<n||j<m){if(i<n&&j<m&&A[i]===B[j]&&(A[i].trim()||!c||D[i+1][j+1]>1)){end();p+=A[i].length;i++;j++;continue}c=c||{p,x:'',y:''};if(j>=m||i<n&&D[i+1][j]>=D[i][j+1]){c.x+=A[i];p+=A[i].length;i++}else c.y+=B[j++]}
+  end();return o}
+function setText(p,v){const t=ptext(p);if(t===v)return;const O=wordOps(t,v);if(applyOps(t,O)!==v){setOp(p,diffOps(t,v)[0]);return}for(const o of O.reverse())setOp(p,o)}
+function setOp(p,o){
   if(o.a<o.b)return editText(p,[o]);
   const d=p.ownerDocument,S=segs(p),s=S.find(s=>s.t==='x'&&o.a>s.s&&o.a<=s.s+s.v.length)||S.find(s=>s.t==='x'&&o.a>=s.s&&o.a<=s.s+s.v.length); // 끼워 넣기
   if(s){s.n.data=s.v.slice(0,o.a-s.s)+o.ins+s.v.slice(o.a-s.s);return}

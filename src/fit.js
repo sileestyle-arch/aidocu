@@ -2,7 +2,23 @@
 /* 줄 끝 단어 잘림 방지와 쪽 맞추기, 글꼴 정보.
    쪽 보기 엔진(rhwp)으로 실제 줄·쪽 배치를 재서 필요한 곳만 조정한다. */
 
-const TIGHT=10; // 한 줄에서 줄일 수 있는 자간의 한도(%)
+const TIGHT=10; // 줄 끝에서 잘리는 단어 하나를 넣으려고 줄일 수 있는 자간의 한도(%)
+const ONE={title:30,body:25,cell2:15,title2:20}; // 한 줄로 맞출 때의 한도: 원본에서 한 줄이던 제목·표 칸, 본문, 원본에서도 두 줄이던 표 칸, 제목
+const flat=s=>s.replace(/[^\S\n]/g,' ');
+const titleLike=(p,T)=>T.trim().length<=45&&(RX_CAP.test(T)||/^\s*(□|■|\d+\s*\.|[ⅠⅡⅢⅣⅤⅥ]|참고|붙임|별첨)/.test(T));
+/* 문단 전체(강제 줄바꿈이 있으면 그 사이)를 한 줄에 넣는 데 필요한 자간 */
+function oneLine(T,w,fs,A0,A1){
+  const r=[];let a=0,worst=0;for(const seg of T.split('\n')){const e=a+seg.trimEnd().length,A=a?A1:A0;let W=0,F=0;for(let i=a;i<e;i++){W+=w[i];F+=fs[i]}if(W>A+.3){const s=Math.max(1,Math.ceil(100*(W-A+1)/Math.max(1,F)));r.push([a,e,s]);worst=Math.max(worst,s)}a+=seg.length+1}
+  return {r,worst};
+}
+/* 원본에서 이 문단이 몇 줄이었는지. 상자에서 나온 제목은 상자 안의 줄 수를, 새로 넣은 제목은 한 줄을 기준으로 한다 */
+function wasLines(p){
+  const k=p.getAttribute(K),x=doc.lines0.get(k);if(x)return x;
+  const id=(p.getAttribute('data-c')||'').split(' ').pop(),c=list.find(c=>c.id===id);if(!c)return null;
+  if(c.op==='addcap')return {n:1,sp:0,title:true};
+  if(c.op==='unbox'&&c.bk!=='summary'){const o=byKey(doc,c.k),l=o?boxPs(o).filter(q=>ptext(q).trim()).map(q=>doc.lines0.get(q.getAttribute(K))).filter(Boolean):[];if(l.length)return {n:Math.max(...l.map(y=>y.n)),sp:Math.max(...l.map(y=>y.sp)),title:c.bk!=='meta'}}
+  return null;
+}
 let fitPlan=null; // {wrap:Map(문단→{r,orph,push}), page:{starts,lv,off}, wrapOff:Set}
 const topPs=set=>set.secs.flatMap(s=>ch(s.documentElement,'p'));
 
@@ -39,24 +55,33 @@ function planLines(T,w,fs,A0,A1,lim=TIGHT){
 function origLines(){ // 원본의 문단별 줄 수와 좁힌 자간
   const m=new Map();for(const [k,v] of linesOf(doc,doc.lay))m.set(k,{n:v.lines.length,sp:Math.max(0,...fontRuns(doc,v.p).map(x=>-x.sp))});return m;
 }
+const bodyW=p=>{const s=p.ownerDocument,g=all(s,'pagePr')[0],m=g&&c1(g,'margin');return g?((g.getAttribute('landscape')==='NARROWLY'?num(g,'height'):num(g,'width'))-num(m,'left')-num(m,'right')-num(m,'gutter'))/75:640};
 async function planWrap(set){
   const mode=al=>e=>{const b=c1(e,'breakSetting'),a=c1(e,'align');if(b)b.setAttribute('breakNonLatinWord','KEEP_WORD');if(a)a.setAttribute('horizontal',al)};
-  const J=linesOf(set,await layoutOf(withPara(set,mode('JUSTIFY')))),multi=[...J].filter(([,v])=>v.lines.length>1),out=new Map();if(!multi.length)return out;
+  const J=linesOf(set,await layoutOf(withPara(set,mode('JUSTIFY')))),multi=[...J].filter(([,v])=>v.lines.length>1),out=new Map();
+  // 한 줄이지만 칸이나 줄을 거의 채운 제목·표 안 글자: 한글에서 글자 폭이 조금 달라도 한 줄을 지키게 표시해 둔다
+  for(const [k,v] of J)if(v.lines.length===1){const w=wasLines(v.p),tc=up(v.p,'tc'),T=ptext(v.p);if(!w||w.n!==1||!T.trim()||T.includes('\n')||!tc&&!w.title&&!titleLike(v.p,T)&&!/\(\d{3,4}\)/.test(T))continue;
+    const m=tc&&c1(tc,'cellMargin'),W=tc?(num(c1(tc,'cellSz'),'width')-(m?num(m,'left')+num(m,'right'):0))/75:bodyW(v.p);if(v.lines[0].r-v.lines[0].runs[0].x>W*.9)out.set(k,{r:[],push:[],orph:null,sq:true})}
+  if(!multi.length)return out;
   const L=linesOf(set,await layoutOf(withPara(set,mode('LEFT'))));
   for(const [k,v] of multi){
-    const T=ptext(v.p),l=L.get(k);if(!l||l.lines.length<2)continue;
+    const T=flat(ptext(v.p)),l=L.get(k);if(!l||l.lines.length<2)continue;
     if(ch(v.p,'run').some(r=>[...r.children].some(c=>!['t','ctrl','secPr'].includes(c.localName))))continue;
     const right=x=>{const q=x.runs[x.runs.length-1],t=q.text.trimEnd().length;return q.x+(q.charX&&q.charX[t]!=null?q.charX[t]:q.w)};
     const edge=Math.max(...v.lines.map(right)),x0=v.lines[0].runs[0].x,x1=Math.min(...v.lines.slice(1).map(q=>q.runs[0].x));
     const w=Array(T.length).fill(null),fs=Array(T.length).fill(0);let pos=0,bad=false;
-    for(const ln of l.lines){let pr=null;for(const q of ln.runs){const i=T.indexOf(q.text,pos);if(i<0||i-pos>12){bad=true;break}
+    for(const ln of l.lines){let pr=null;for(const q of ln.runs){const i=T.indexOf(flat(q.text),pos);if(i<0||i-pos>12){bad=true;break}
       if(pr!=null&&i>pos)for(let j=pos;j<i;j++)w[j]=Math.max(0,q.x-pr)/(i-pos);
       for(let j=0;j<q.text.length;j++){w[i+j]=(q.charX[j+1]??q.w)-(q.charX[j]??0);fs[i+j]=q.fontSize*(q.ratio||1)}pos=i+q.text.length;pr=q.x+q.w}if(bad)break}
     if(bad)continue;const sw=w.find((x,i)=>x!=null&&T[i]===' ')||l.lines[0].runs[0].fontSize*.3,mf=Math.max(...fs);for(let i=0;i<w.length;i++){if(w[i]==null)w[i]=T[i]==='\n'?0:sw;if(!fs[i])fs[i]=mf}
-    const was=doc.lines0.get(k),lim=Math.max(TIGHT,was?was.sp:0),p=planLines(T,w,fs,edge-x0,edge-x1,lim);p.lim=TIGHT;
+    const was=wasLines(v.p),cell=!!up(v.p,'tc'),title=was&&was.title||titleLike(v.p,T),segN=T.split('\n').length,lim=Math.max(15,was?was.sp:0),p=planLines(T,w,fs,edge-x0,edge-x1,lim);p.lim=TIGHT;
     // 원본보다 한 줄 늘었고 마지막 줄을 붙일 수 있으면, 원본 줄 수를 지킨다
-    if(was&&p.orph&&was.n<l.lines.length){p.base=p.r;p.r=p.orph;p.lim=lim;p.keep=true}
-    if(p.r.length||p.push.length||p.orph)out.set(k,p);
+    // 원본에서 한 줄이던 글은 한 줄로 지킨다. 표 칸과 제목은 원본이 두 줄이어도 조금만 줄여 한 줄이 되면 맞춘다
+    const one=oneLine(T,w,fs,edge-x0,edge-x1),single=was&&was.n<=segN&&l.lines.length>segN,max=single?Math.max(cell||title?ONE.title:ONE.body,was.sp):l.lines.length===segN+1?(T.trim().length>30?(cell||title?8:0):cell&&T.trim().length<=14?25:title?ONE.title2:cell?ONE.cell2:0):0;
+    if(one.r.length&&one.worst<=max){p.base=p.r;p.r=one.r;p.orph=null;p.lim=max;p.one=true;p.single=single}
+    else if(single){p.fail=true;p.single=true}
+    if(!p.one&&was&&p.orph&&was.n<l.lines.length){p.base=p.r;p.r=p.orph;p.lim=lim;p.keep=true}
+    if(p.r.length||p.push.length||p.orph||p.fail)out.set(k,p);
   }
   return out;
 }
@@ -74,6 +99,9 @@ function spaceRange(set,p,a,b,s){
 const wordBreak=(set,p)=>{const id=p.getAttribute('paraPrIDRef'),e=headInfo(set.head).paras.get(id),b=e&&c1(e,'breakSetting');
   // 한글이 저장한 문서로 확인: BREAK_WORD가 "어절" 단위, KEEP_WORD가 "글자" 단위 줄 나눔이다
   if(b&&b.getAttribute('breakNonLatinWord')!=='BREAK_WORD')p.setAttribute('paraPrIDRef',derive(set,'p',id,'wordbreak',n=>c1(n,'breakSetting').setAttribute('breakNonLatinWord','BREAK_WORD')))};
+
+// 한글의 문단 설정 "한 줄로 입력"(lineWrap=SQUEEZE): 글자 폭이 조금 넘치면 한글이 스스로 자간을 줄여 한 줄을 지킨다
+const oneLineSet=(set,p)=>{const id=p.getAttribute('paraPrIDRef'),e=headInfo(set.head).paras.get(id),b=e&&c1(e,'breakSetting');if(b&&b.getAttribute('lineWrap')!=='SQUEEZE')p.setAttribute('paraPrIDRef',derive(set,'p',id,'oneline',n=>c1(n,'breakSetting').setAttribute('lineWrap','SQUEEZE')))};
 
 /* 쪽 맞추기: 원본에서 새 쪽이 시작하는 문단을 찾아 변환본에서도 새 쪽으로 시작하게 한다 */
 const hostIdx=(set)=>{const at=[0];for(const s of set.secs)at.push(at[at.length-1]+ch(s.documentElement,'p').length);return r=>at[r.secIdx]+(r.cellPath&&r.cellPath.length?r.parentParaIdx:r.paraIdx)};
@@ -108,7 +136,7 @@ function applyFit(set,on,plan){
   }
   if(w&&plan.wrap){const off=new Set(w.items.filter(x=>x.off).map(x=>x.k));
     for(const s of set.secs)for(const p of all(s,'p')){const k=p.getAttribute(K);if(off.has(k))continue;const x=plan.wrap.get(k);
-      if(x&&x.t===ptext(p))for(const [a,b,n] of orph.has(k)&&x.orph||x.r)spaceRange(set,p,a,b,n);wordBreak(set,p)}}
+      if(x&&x.t===ptext(p))for(const [a,b,n] of orph.has(k)&&x.orph||x.r)spaceRange(set,p,a,b,n);wordBreak(set,p);if(x&&x.t===ptext(p)&&(x.one||x.sq)&&!x.t.includes('\n'))oneLineSet(set,p)}}
 }
 /* 지금 결정에 맞는 조정값을 새로 계산한다 */
 let fitGen=0;
@@ -118,10 +146,10 @@ async function computeFit(use){
   doc.lay=doc.lay||await layoutOf(doc,doc.src);doc.lines0=doc.lines0||origLines();if(stop())return null;
   if(use(W)){plan.wrap=await planWrap(s0);if(stop())return null;const pt=new Map(s0.secs.flatMap(s=>all(s,'p')).map(p=>[p.getAttribute(K),p]));for(const [k,x] of plan.wrap)x.t=ptext(pt.get(k));
     // 엔진이 실제로 한 줄에 넣었는지 확인하고, 모자라면 1%씩 더 줄인다. 한도를 넘으면 단어를 다음 줄로 넘긴다
-    for(let t=0;t<4;t++){const set=build(doc,list,use,{wrap:plan.wrap}),L=linesOf(set,await layoutOf(set));if(stop())return null;let again=false;
-      for(const [k,x] of plan.wrap){const v=L.get(k);if(!v||!x.r.length)continue;let pos=0;const sp=[];for(const l of v.lines){let a=-1;for(const q of l.runs){const i=x.t.indexOf(q.text,pos);if(i<0)continue;if(a<0)a=i;pos=i+q.text.length}sp.push([a,pos])}
+    for(let t=0;t<6;t++){const set=build(doc,list,use,{wrap:plan.wrap}),L=linesOf(set,await layoutOf(set));if(stop())return null;let again=false;
+      for(const [k,x] of plan.wrap){const v=L.get(k);if(!v||!x.r.length)continue;let pos=0;const sp=[];for(const l of v.lines){let a=-1;for(const q of l.runs){const i=flat(x.t).indexOf(flat(q.text),pos);if(i<0)continue;if(a<0)a=i;pos=i+q.text.length}sp.push([a,pos])}
         const j=x.r.findIndex(([a,b])=>!sp.some(([p,q])=>p<=a+x.t.slice(a).search(/\S/)&&q>=b));if(j<0)continue;again=true;
-        if(x.r[j][2]<x.lim&&t<3)x.r[j][2]++;else if(x.base){x.r=x.base;x.base=null;x.lim=TIGHT}else{x.push.push(x.t.slice(0,x.r[j][1]).search(/\S+$/));x.r=x.r.slice(0,j)}}
+        if(x.r[j][2]<x.lim&&t<5)x.r[j][2]=Math.min(x.lim,x.r[j][2]+(x.one||x.keep?t+1:1));else if(x.base){x.r=x.base;x.base=null;x.lim=TIGHT;x.one=false;x.fail=!!x.single}else{x.push.push(x.t.slice(0,x.r[j][1]).search(/\S+$/));x.r=x.r.slice(0,j)}}
       if(!again)break}}
   const res={n0:doc.lay.n,n1:0,miss:[]};
   const groups=doc.groups=doc.groups||pageGroups(doc.lay),ls=doc.ls=doc.ls||new Map(doc.secs.flatMap(s=>all(s,'p')).map(p=>[p.getAttribute(K),lineSp(doc.head,p.getAttribute('paraPrIDRef'))]));
@@ -140,13 +168,13 @@ async function computeFit(use){
   /* 검토 목록에 보일 내용 */
   const keep=(c,k)=>c.items.some(x=>x.off&&x.k===k),tx=k=>{const p=byKey(s0,k);return p?cut(ptext(p),46):''};plan.items={wrap:[],pages:[]};
   if(plan.wrap){const orph=new Set(plan.page?groupPs(s0,groups).flatMap((l,i)=>plan.page.lv[i]>=3?l.flatMap(p=>[p,...all(p,'p')]).map(p=>p.getAttribute(K)):[]):[]);
-    for(const [k,x] of plan.wrap){const r=orph.has(k)&&x.orph||x.r;if(!r.length&&!x.push.length)continue;const w=r.map(([a,b,s])=>`‘${x.t.slice(a,b).trim().split(/\s/).pop()}’ 자간 -${s}%`),m=x.push.map(a=>`‘${x.t.slice(a).split(/\s/)[0]}’ 다음 줄로`);plan.items.wrap.push({k,t:tx(k),d:[...w,...m].join(', '),off:keep(W,k),blank:0})}}
+    for(const [k,x] of plan.wrap){const r=orph.has(k)&&x.orph||x.r;if(!r.length&&!x.push.length&&!x.fail)continue;const w=x.fail?['한 줄에 넣지 못함: 글을 줄이거나 칸을 넓혀 주세요']:r.map(([a,b,s])=>x.one?`한 줄로 맞춤, 자간 -${s}%`:`‘${x.t.slice(a,b).trim().split(/\s/).pop()}’ 자간 -${s}%`),m=x.push.map(a=>`‘${x.t.slice(a).split(/\s/)[0]}’ 다음 줄로`);plan.items.wrap.push({k,t:tx(k),d:[...w,...m].join(', '),off:keep(W,k),fail:!!x.fail})}plan.items.wrap.sort((a,b)=>b.fail-a.fail)}
   if(plan.page){const ps=groupPs(s0,groups);groups.forEach((g,i)=>{const o=plan.page.off.has(g.s),p=ps[i][0],br=i&&p&&p.previousElementSibling&&p.getAttribute('pageBreak')!=='1',d=[br&&'여기서 새 쪽 시작',LV[plan.page.lv[i]]].filter(Boolean);if(p&&(d.length||o)){const q=ps[i].find(p=>ptext(p).trim())||p;plan.items.pages.push({k:q.getAttribute(K),s:g.s,t:`${g.pg+1}쪽: ${cut(ptext(q),36)||'(표나 그림)'}`,d:o?'맞추지 않음':d.join(', '),off:o})}})}
   return plan;
 }
 function useFit(plan){
   fitPlan=plan;const W=list.find(c=>c.id==='wrap'),P=list.find(c=>c.id==='pages'),r=plan.res;
-  if(plan.wrap){W.items=plan.items.wrap;W.hide=!W.items.length}
+  if(plan.wrap){W.items=plan.items.wrap;W.hide=!W.items.length;const n=r.fail=W.items.filter(x=>x.fail).length;W.note=n?`원본에서 한 줄이던 글 ${n}곳은 자간을 줄여도 한 줄에 들어가지 않았습니다. 목록 맨 위에서 확인해 주세요.`:''}
   if(plan.page){P.items=plan.items.pages;P.hide=!P.items.length&&!r.over.length&&r.n0===r.n1;P.b=`원본 ${r.n0}쪽`;P.a=`변환본 ${r.n1}쪽`;
     P.note=(r.over.length?`원본 ${r.over.map(x=>x[0]+'쪽').join(', ')}의 내용은 줄간격을 줄여도 한 쪽에 들어가지 않아 쪽이 늘었습니다. 제목이나 그림 설명을 줄이거나 원문 유지로 돌리면 맞출 수 있습니다. `:'')+'화면에서 잰 결과입니다. 이 PC에 없는 글꼴이 있거나 한글에서 줄이 다르게 나뉘면 쪽수가 달라질 수 있습니다.'}
 }
