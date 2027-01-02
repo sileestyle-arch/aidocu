@@ -54,14 +54,14 @@ let ctx,lf='';globalThis.measureTextWidth=(f,t)=>{ctx=ctx||document.createElemen
 let engine;
 function loadEngine(){return engine=engine||(async()=>{const t=$('#wasm').textContent.trim(),b=Uint8Array.from(atob(t),c=>c.charCodeAt(0));$('#wasm').textContent='';await RHWP.init({module_or_path:await new Response(new (globalThis['xz-decompress'].XzReadableStream)(new Blob([b]).stream())).arrayBuffer()})})()}
 function keyMap(set){ // 쪽 보기의 문단 위치 → 원본 XML 문단
-  const secs=set.secs.map(s=>ch(s.documentElement,'p'));
+  const secs=set.secs.map(s=>ch(s.documentElement,'p')),memo=new Map(),cellsOf=o=>memo.get(o)||memo.set(o,cells(o)).get(o); // 큰 표에서 글 조각마다 칸을 다시 세지 않게 한다
   return (r,any)=>{
     let p=secs[r.secIdx]&&secs[r.secIdx][r.cellPath&&r.cellPath.length?r.parentParaIdx:r.paraIdx];if(!p)return null;
     const has=q=>any||r.text.trim()===''?ptext(q).trim()==='':ptext(q).includes(r.text.trim());
     if(!r.cellPath||!r.cellPath.length)return has(p)?p:null;
     let cand=[p];
     for(const c of r.cellPath){const nx=[];for(const q of cand)for(const run of ch(q,'run'))for(const o of run.children){
-      if(o.localName==='tbl'){const tc=cells(o)[c.cellIndex],x=tc&&cps(tc)[c.cellParaIndex];if(x)nx.push(x)}
+      if(o.localName==='tbl'){const tc=cellsOf(o)[c.cellIndex],x=tc&&cps(tc)[c.cellParaIndex];if(x)nx.push(x)}
       else if(o.localName==='rect'){const x=boxPs(o)[c.cellParaIndex];if(x)nx.push(x)}
       else if(o.localName==='ctrl')for(const t of all(o,'tbl').slice(0,1)){const tc=cells(t)[c.cellIndex],x=tc&&cps(tc)[c.cellParaIndex];if(x)nx.push(x)}}cand=nx}
     return cand.find(has)||null;
@@ -120,7 +120,7 @@ let syncing=null;
 let timer;const refresh=(ms=60)=>{clearTimeout(timer);timer=setTimeout(()=>editing&&performance.now()-typed<1100?refresh(400):rebuild(),ms)};let typed=0;
 async function rebuild(){
   const g=++gen;$('#busy').hidden=false;await new Promise(r=>setTimeout(r));
-  try{const plan=await computeFit(shown);if(!plan||g!==gen)return;useFit(plan);renderKeep();const set=build(doc,list,shown),p=await pack(doc,set);if(g!==gen)return;maps.set=set;await showDoc('after',p.blob,set);if(g===gen){document.querySelectorAll('.frz').forEach(x=>x.remove());placeEt();runWords();renderList();paint();renderPop(true);if(fresh&&just)morph(just);else if(sel&&sel.st==='wait'&&!filt)morph(sel);fresh=false;$('#pgs').textContent=`${view.before.n}쪽 → ${view.after.n}쪽`;$('#pgs').className=view.before.n===view.after.n?'same':'diff';fontLegend()}}
+  try{const plan=await computeFit(shown);if(!plan||g!==gen)return;useFit(plan);renderKeep();const set=build(doc,list,shown),p=await pack(doc,set,doc.seg);if(g!==gen)return;maps.set=set;await showDoc('after',p.blob,set);if(g===gen){document.querySelectorAll('.frz').forEach(x=>x.remove());placeEt();runWords();renderList();paint();renderPop(true);if(fresh&&just)morph(just);else if(sel&&sel.st==='wait'&&!filt)morph(sel);fresh=false;$('#pgs').textContent=`${view.before.n}쪽 → ${view.after.n}쪽`;$('#pgs').className=view.before.n===view.after.n?'same':'diff';fontLegend()}}
   catch(e){console.error(e);toast('변환본을 그리지 못했습니다: '+(e.message||e)+' 방금 바꾼 항목을 되돌려 보세요.')}
   if(g===gen)$('#busy').hidden=true;
 }
@@ -293,7 +293,7 @@ function select(c,scroll=true){sel=c;just=null;if(!wopen)wsel=null;if(c&&editing
 async function preview(c,n){
   document.querySelectorAll('.mor,.mbar').forEach(x=>x.remove());const a=boxOf(c),g=gen;if(c.kind!=='check'||!a||!moving||$('#showWait').checked)return;
   await new Promise(r=>setTimeout(r,420));if(n!==morN||g!==gen)return;let d;
-  try{const set=build(doc,list,x=>shown(x)||x===c),p=await pack(doc,set);d=new RHWP.HwpDocument(new Uint8Array(await p.blob.arrayBuffer()));const km=keyMap(set),O=new Map(),q=marked(set,c)[0],t=byKey(set,c.k)||q&&up(q,'tbl');if(!t||n!==morN||g!==gen)return;
+  try{const set=build(doc,list,x=>shown(x)||x===c),p=await pack(doc,set,doc.seg);d=new RHWP.HwpDocument(new Uint8Array(await p.blob.arrayBuffer()));const km=keyMap(set),O=new Map(),q=marked(set,c)[0],t=byKey(set,c.k)||q&&up(q,'tbl');if(!t||n!==morN||g!==gen)return;
     for(let i=a.i;i<Math.min(a.i+2,d.pageCount())&&!O.has(t.getAttribute(K));i++)objsOn(d,i,km,O);const b=O.get(t.getAttribute(K));if(!b)return;
     const u=URL.createObjectURL(new Blob([d.renderPageSvg(b.i)],{type:'image/svg+xml'}));view.after.urls.push(u);const im=new Image();im.src=u;await im.decode();if(n!==morN||g!==gen)return;
     const e=$('#after').children[a.i],pg=view.after.pages[a.i],s=e.offsetHeight/pg.h,m=document.createElement('div');m.className='mor prv';m.style.cssText=`left:${(a.x-2)*s}px;top:${(a.y-2)*s}px;width:${(Math.max(a.w,b.w)+4)*s}px;height:${(Math.max(a.h,b.h)+4)*s}px`;im.style.cssText=`width:${pg.w*s}px;height:${pg.h*s}px;left:${-(b.x-2)*s}px;top:${-(b.y-2)*s}px`;m.append(im);e.append(m)}

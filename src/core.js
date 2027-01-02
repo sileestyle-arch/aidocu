@@ -132,6 +132,8 @@ function derive(set,kind,id,key,fn){ // 원래 모양을 복제해 필요한 속
 const setAll=(e,v)=>{for(const l of LANGS)if(e.hasAttribute(l))e.setAttribute(l,v)};
 function eachChar(p,fn){for(const r of ch(p,'run')){r.setAttribute('charPrIDRef',fn(r.getAttribute('charPrIDRef')));for(const c of ch(r,'compose'))for(const q of ch(c,'charPr'))if(q.getAttribute('prIDRef')!=='4294967295')q.setAttribute('prIDRef',fn(q.getAttribute('prIDRef')))}}
 const HEAVY=/헤드라인|견고딕|견명조|태고딕|엑스포|제목|튼튼|Black|Heavy|Bold|(?:[가-힣]|\s)(?:EB|B|H)$/i; // 원래 굵은 글꼴은 바꾼 뒤에도 굵게 보이도록 한다
+// 밑줄 정보가 없는 글자 서식도 있다(한글이 아닌 프로그램이 만든 문서). 없으면 정해진 자리에 만든다
+const ulOf=n=>{let u=c1(n,'underline');if(!u){u=n.ownerDocument.createElementNS(n.namespaceURI,'hh:underline');u.setAttribute('type','NONE');u.setAttribute('shape','SOLID');u.setAttribute('color','#000000');(c1(n,'bold')||c1(n,'italic')||c1(n,'offset')||c1(n,'fontRef')).after(u)}return u};
 const setBold=n=>{if(!c1(n,'bold'))(c1(n,'italic')||c1(n,'offset')).after(n.ownerDocument.createElementNS(n.namespaceURI,'hh:bold'))};
 const fixFont=(set,id,face)=>{const f=faces(set.head,id);if(!Object.values(f).includes(face))return id;
   return derive(set,'c',id,'font:'+face,n=>{if(f.hangul===face&&HEAVY.test(face))setBold(n);const r=c1(n,'fontRef');for(const l of LANGS)if(f[l]===face)r.setAttribute(l,fontId(set.head,LU(l),mapFont(OKF.includes(f.hangul)?f.hangul:l==='hangul'?face:f.hangul)))})};
@@ -178,7 +180,7 @@ function boxKind(o){
     return null;
   }
   if(cl.length===2&&RX_NO.test(cl[0])&&cl[1].length<=45&&ps.length===2)return 'numtitle';
-  if(T&&g.R===1&&cl.length<=4&&cl.length>=3&&L<=80&&/\d{2,4}\s*\.\s*[\d0○◯]+\s*\./.test(cl.join(' '))&&ps.length===cl.length)return 'meta';
+  if(T&&g.R===1&&!/보도\s*(시점|일시)|배포/.test(cl.join(' '))&&cl.length<=4&&cl.length>=3&&L<=80&&/\d{2,4}\s*\.\s*[\d0○◯]+\s*\./.test(cl.join(' '))&&ps.length===cl.length)return 'meta';
   return null;
 }
 function capRow(t){ // 표 안 첫 줄에 표 제목이 든 경우 → 지울 행 수
@@ -194,7 +196,8 @@ function gantt(h,t){ // 색칠한 칸으로 기간을 나타낸 일정표
   for(let r=0;r<Math.min(R-1,4);r++){const s=[...new Set(g[r]||[])].filter(x=>x&&RX_PER.test(ctext(x.tc)));if(s.length>=3){H=r;cols=s}}
   if(H<0)return null;
   const c0=Math.min(...cols.map(x=>x.c)),c9=Math.max(...cols.map(x=>x.c+x.cs))-1;if(c0<1)return null;
-  const unit=c=>cols.find(x=>c>=x.c&&c<x.c+x.cs),fc=x=>fillOf(h,x.tc.getAttribute('borderFillIDRef'));
+  for(let c=c0;c<=c9;c++)if(!cols.some(x=>c>=x.c&&c<x.c+x.cs))return null; // 기간 칸 사이에 다른 칸이 끼어 있으면 일정표로 보지 않는다
+  const unit=c=>{c=Math.max(c0,Math.min(c9,c));return cols.find(x=>c>=x.c&&c<x.c+x.cs)},fc=x=>fillOf(h,x.tc.getAttribute('borderFillIDRef'));
   const year=c=>{for(let r=H-1;r>=0;r--){const m=g[r]&&g[r][c]&&ctext(g[r][c].tc).match(/(?:20)?(\d{2})\s*년|['’‘](\d{2})/);if(m)return m[1]||m[2]}return ''};
   const rows=[];let any=0;
   for(let r=H+1;r<R;r++){
@@ -317,8 +320,8 @@ function newP(set,like,text,cid,charId,paraId){
 }
 const lastChar=p=>{const r=ch(p,'run');return (r.find(x=>all(x,'t').some(t=>t.textContent.trim()))||r[0]).getAttribute('charPrIDRef')};
 const paraAlign=(set,id,al,flat)=>derive(set,'p',id,'al:'+al+(flat||''),n=>{c1(n,'align').setAttribute('horizontal',al);if(flat){all(n,'lineSpacing').forEach(l=>{if(l.getAttribute('type')==='PERCENT')l.setAttribute('value','160')});for(const m of all(n,'margin'))for(const x of m.children)if(['left','right','intent'].includes(x.localName))x.setAttribute('value','0')}});
-const under=(set,id,shape)=>derive(set,'c',id,'ul:'+shape,n=>{const u=c1(n,'underline');u.setAttribute('type','BOTTOM');u.setAttribute('shape',shape);u.setAttribute('color','#000000');if(isLight(n.getAttribute('textColor')))n.setAttribute('textColor','#000000')});
-const capChar=(set,id)=>derive(set,'c',id,'cap',n=>{n.setAttribute('height','1300');for(const x of ['italic','supscript','subscript']){const e=c1(n,x);if(e)e.remove()}setBold(n);n.setAttribute('textColor','#000000');n.setAttribute('shadeColor','none');c1(n,'underline').setAttribute('type','NONE');const r=c1(n,'fontRef');for(const l of LANGS)r.setAttribute(l,fontId(set.head,LU(l),'맑은 고딕'));setAll(c1(n,'spacing'),'0');setAll(c1(n,'ratio'),'100')});
+const under=(set,id,shape)=>derive(set,'c',id,'ul:'+shape,n=>{const u=ulOf(n);u.setAttribute('type','BOTTOM');u.setAttribute('shape',shape);u.setAttribute('color','#000000');if(isLight(n.getAttribute('textColor')))n.setAttribute('textColor','#000000')});
+const capChar=(set,id)=>derive(set,'c',id,'cap',n=>{n.setAttribute('height','1300');for(const x of ['italic','supscript','subscript']){const e=c1(n,x);if(e)e.remove()}setBold(n);n.setAttribute('textColor','#000000');n.setAttribute('shadeColor','none');ulOf(n).setAttribute('type','NONE');const r=c1(n,'fontRef');for(const l of LANGS)r.setAttribute(l,fontId(set.head,LU(l),'맑은 고딕'));setAll(c1(n,'spacing'),'0');setAll(c1(n,'ratio'),'100')});
 /* 새로 넣는 표 제목은 이 문서에 이미 있는 표 제목(가장 가까운 것)의 글자 모양을 따른다. 없으면 우본 표준양식(맑은 고딕 13pt 굵게) */
 function capLike(set,h){
   const L=set.secs.flatMap(s=>all(s,'p')).filter(p=>!inHeader(p)),at=L.indexOf(h);let best=null;
@@ -428,7 +431,7 @@ function styleP(set,p,f){
   if(f.align)p.setAttribute('paraPrIDRef',derive(set,'p',p.getAttribute('paraPrIDRef'),'al:'+f.align,n=>c1(n,'align').setAttribute('horizontal',f.align)));
   if(f.bold||f.ul||f.size)eachChar(p,id=>derive(set,'c',id,`ed:${f.bold}|${f.ul}|${f.size}`,n=>{
     if(f.size)n.setAttribute('height',Math.round(f.size*100));
-    if(f.ul){const u=c1(n,'underline');u.setAttribute('type',f.ul==='on'?'BOTTOM':'NONE');if(f.ul==='on')u.setAttribute('shape','SOLID')}
+    if(f.ul){const u=ulOf(n);u.setAttribute('type',f.ul==='on'?'BOTTOM':'NONE');if(f.ul==='on')u.setAttribute('shape','SOLID')}
     if(f.bold){const b=c1(n,'bold');if(f.bold==='off')b&&b.remove();else setBold(n)}}));
 }
 OPS.edit=(set,p,c)=>{
@@ -475,9 +478,17 @@ function verify(doc,set,list,use){
   r.fdiff=[...new Set([...fa.keys(),...fb.keys()])].filter(k=>(fa.get(k)||0)!==(fb.get(k)||0)).map(k=>[k,fa.get(k)||0,fb.get(k)||0]);
   return r;
 }
-async function pack(doc,set0){ // 바뀐 XML만 다시 쓰고 나머지 파일은 원본 바이트 그대로 둔다
+/* 화면에서만 쓰는 보정. rhwp는 줄 배치 기록이 없으면 표·그림이 든 줄과 빈 줄의 세로 위치를 한글과 조금 다르게 놓는다.
+   손대지 않은 그런 줄은 한글이 저장해 둔 기록을 남겨 화면과 쪽 계산이 한글에 가깝게 한다. 저장하는 파일에는 남기지 않는다 */
+function keepSegs(doc,s,seg){
+  if(!doc.byK){doc.byK=new Map();for(const x of doc.secs)for(const e of all(x,'p'))doc.byK.set(e.getAttribute(K),e)}
+  const L=new Set();for(const e of all(s,'linesegarray')){const p=e.parentNode,o=doc.byK.get(p.getAttribute(K));if(!o||p.getAttribute('data-c')||ptext(p).trim()||ptext(o).trim()||o.getAttribute('paraPrIDRef')!==p.getAttribute('paraPrIDRef')||p.getAttribute('pageBreak')!==o.getAttribute('pageBreak'))continue;
+    const T=x=>all(x,'tbl').filter(t=>hostP(t)===x),t=T(p),u=T(o),host=t.length||all(p,'pic').length;if(t.length!==u.length||t.some((x,i)=>num(x,'rowCnt')!==num(u[i],'rowCnt')))continue;if(host||seg==='empty')L.add(e)}
+  return L;
+}
+async function pack(doc,set0,seg){ // 바뀐 XML만 다시 쓰고 나머지 파일은 원본 바이트 그대로 둔다
   const te=new TextEncoder(),rep={},secs=set0.secs.map(s=>s.cloneNode(true));
-  for(const s of secs){for(const e of all(s,'linesegarray'))e.remove();for(const e of s.querySelectorAll(`[${K}],[data-c]`)){e.removeAttribute(K);e.removeAttribute('data-c')}}
+  for(const s of secs){const kp=seg?keepSegs(doc,s,seg):null;for(const e of all(s,'linesegarray'))if(!kp||!kp.has(e))e.remove();for(const e of s.querySelectorAll(`[${K}],[data-c]`)){e.removeAttribute(K);e.removeAttribute('data-c')}}
   rep['Contents/header.xml']=te.encode(serXml(set0.head));doc.names.forEach((n,i)=>rep[n]=te.encode(serXml(secs[i])));
   const plain=secs.flatMap(s=>all(s,'p')).map(ptext).filter(s=>s.trim()).join('\r\n');rep['Preview/PrvText.txt']=te.encode(plain.slice(0,1000));
   return {blob:await writeZip(doc.entries.map(e=>rep[e.name]?{name:e.name,data:rep[e.name]}:e)),plain};
